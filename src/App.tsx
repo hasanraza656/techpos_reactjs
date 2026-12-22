@@ -66,6 +66,9 @@ const SettingsPage = lazy(() =>
   import("./pages/Settings").then((m) => ({ default: m.SettingsPage })),
 );
 import { SetupChecklist } from "./components/SetupChecklist";
+import { SetupResume } from "./components/SetupResume";
+import { shouldPromptSetup } from "./lib/setupReminder";
+import { useFocusMode } from "./lib/focusMode";
 import { ExpiryAlertCards, TodayOverview } from "./components/TodayOverview";
 import { RepairsReadyCard } from "./components/RepairsReadyCard";
 const SalesPage = lazy(() =>
@@ -279,6 +282,9 @@ const nav: {
 function Shell() {
   const { t } = useI18n();
   const location = useLocation();
+  // Full screen applies to the cashier only; other pages always keep their menus.
+  const focusWanted = useFocusMode((state) => state.on);
+  const onPos = location.pathname === "/pos";
   const me = useQuery({
     queryKey: ["me"],
     queryFn: cachedMe,
@@ -444,9 +450,8 @@ function Shell() {
   if (
     location.pathname === "/" &&
     business.data &&
-    !business.data.onboarding.completed_at &&
-    !business.data.onboarding.deferred_at &&
-    business.data.permissions.includes("onboarding.manage")
+    business.data.permissions.includes("onboarding.manage") &&
+    shouldPromptSetup(business.data.tenant.public_id, business.data.onboarding)
   )
     return <Navigate to="/onboarding" replace />;
   const visibleNav = nav.filter(
@@ -531,7 +536,9 @@ function Shell() {
     </>
   );
   return (
-    <div className="app-layout">
+    <div
+      className={`app-layout ${onPos ? "pos-screen" : ""} ${onPos && focusWanted ? "pos-focus" : ""}`}
+    >
       <a href="#main-content" className="skip-link">
         {t("shell.skip")}
       </a>
@@ -573,7 +580,13 @@ function Shell() {
               </div>
             )}
           </div>
-          <div className="row">
+          <div className="row topbar-actions">
+            {!onPos && (
+              <Link to="/pos" className="button topbar-pos">
+                <ScanBarcode size={18} aria-hidden="true" />
+                {t("shell.openPos")}
+              </Link>
+            )}
             <span className={`connection ${online ? "" : "is-offline"}`}>
               {online ? <Wifi size={15} /> : <WifiOff size={15} />}
               <span>
@@ -658,6 +671,7 @@ function Overview() {
           )
         }
       />
+      <SetupResume />
       <div className="welcome-panel">
         <div>
           <span className="badge">{t("overview.badge")}</span>

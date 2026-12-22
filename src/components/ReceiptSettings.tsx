@@ -146,7 +146,7 @@ export function ReceiptSettingsPanel({
   tax,
 }: {
   /** Current tax profile, when this member may read it, for the preview's tax line. */
-  tax?: { name: string; registration_number: string } | null;
+  tax?: { name: string; registration_number: string | null } | null;
 }) {
   const { t } = useI18n();
   const { business, me } = useWorkspace();
@@ -193,7 +193,7 @@ export function ReceiptSettingsPanel({
     // Tax line exactly as the server resolves it: "<tax name> No: <registration number>".
     const taxNumber = v.show_tax_number
       ? tax
-        ? tax.registration_number.trim() || null
+        ? tax.registration_number?.trim() || null
         : (setup?.receipt?.tax_number ?? null)
       : null;
     const header: ReceiptHeader = {
@@ -355,7 +355,7 @@ export function ReceiptSettingsPanel({
                 <input type="checkbox" {...form.register("show_tax_number")} />
                 Print tax registration number
               </label>
-              {v.show_tax_number && tax && !tax.registration_number.trim() && (
+              {v.show_tax_number && tax && !tax.registration_number?.trim() && (
                 <p className="muted receipt-hint">
                   No registration number is saved in Tax defaults, so no tax line
                   prints.

@@ -10,6 +10,8 @@ test("native forecasting, review, settings and authorized assistant use actual h
   await page.getByLabel("Email address").fill("native-e2e@example.test");
   await page.getByLabel("Password", { exact: true }).fill("NativePassword123");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  // This business never finished setup, so the full-screen wizard opens first.
+  await page.getByRole("button", { name: "Skip for now" }).click();
   await page
     .getByRole("link", { name: "Built-in intelligence", exact: true })
     .click();

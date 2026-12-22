@@ -22,10 +22,13 @@ import {
   Wallet,
   Repeat,
   Wrench,
+  Maximize2,
+  Minimize2,
 } from "lucide-react";
 import { useOperations } from "../hooks/useOperations";
 import { headerForBranch, savedPaper } from "../hooks/useReceiptBranding";
 import { useCheckoutLease } from "../hooks/useCheckoutLease";
+import { toggleFocusMode, useFocusMode } from "../lib/focusMode";
 import {
   attemptKey,
   creditAccess,
@@ -115,6 +118,7 @@ export function CashierPage() {
   const tenant = o.business.tenant.public_id;
   const user = o.me.user.public_id;
   const checkoutLease = useCheckoutLease(`${user}:${tenant}`);
+  const fullScreen = useFocusMode((state) => state.on);
   const [online, setOnline] = useState(navigator.onLine);
   const [search, setSearch] = useState("");
   const [debounced, setDebounced] = useState("");
@@ -1700,6 +1704,15 @@ export function CashierPage() {
           <h1>{o.business.tenant.name}</h1>
         </div>
         <div className="row cashier-tools">
+          <button
+            type="button"
+            className="button secondary"
+            aria-pressed={fullScreen}
+            onClick={toggleFocusMode}
+          >
+            {fullScreen ? <Minimize2 size={17} /> : <Maximize2 size={17} />}
+            {t(fullScreen ? "pos.exitFullScreen" : "pos.fullScreen")}
+          </button>
           <span className={`status-pill ${online ? "" : "offline-pill"}`}>
             {online ? t("pos.online") : t("pos.offline")} ·{" "}
             {t("pos.pendingCount", { count: pending })}

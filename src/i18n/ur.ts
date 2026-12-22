@@ -230,6 +230,12 @@ export const ur: Partial<Record<MessageKey, string>> = {
   "invoices.downloaded": "انوائس {number} ڈاؤن لوڈ ہو گئی۔",
 
   // ── Setup checklist ──
+  "shell.openPos": "POS",
+  "pos.fullScreen": "پوری اسکرین",
+  "pos.exitFullScreen": "پوری اسکرین بند کریں",
+  "setupResume.title": "اپنے کاروبار کا سیٹ اپ مکمل کریں",
+  "setupResume.detail": "5 میں سے مرحلہ {step} آپ کا منتظر ہے۔ تقریباً 2 منٹ لگیں گے۔",
+  "setupResume.action": "سیٹ اپ جاری رکھیں",
   "checklist.aria": "شروع کرنے کے کام",
   "checklist.eyebrow": "آپ کے پہلے قدم",
   "checklist.title": "تھوڑا تھوڑا کام، بڑا فرق۔",

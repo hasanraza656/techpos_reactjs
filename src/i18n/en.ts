@@ -230,6 +230,12 @@ export const en = {
   "invoices.downloaded": "Invoice {number} downloaded.",
 
   // ── Setup checklist (Overview) ──
+  "shell.openPos": "POS",
+  "pos.fullScreen": "Full screen",
+  "pos.exitFullScreen": "Exit full screen",
+  "setupResume.title": "Finish setting up your business",
+  "setupResume.detail": "Step {step} of 5 is waiting for you. It takes about 2 minutes.",
+  "setupResume.action": "Resume setup",
   "checklist.aria": "Getting started checklist",
   "checklist.eyebrow": "YOUR FIRST STEPS",
   "checklist.title": "A little progress goes a long way.",

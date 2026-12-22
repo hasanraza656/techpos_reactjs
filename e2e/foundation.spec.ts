@@ -15,7 +15,7 @@ test("team invitation, invited signup, branch access and session revocation", as
   await page.getByLabel("Password", { exact: true }).fill("BrowserOwner123");
   await page.getByLabel("Confirm password").fill("BrowserOwner123");
   await page.getByRole("button", { name: "Create your workspace" }).click();
-  await page.getByRole("button", { name: "Finish later" }).click();
+  await page.getByRole("button", { name: "Skip for now" }).click();
   await expect(
     page.getByRole("heading", { name: "Hello, Team." }),
   ).toBeVisible();

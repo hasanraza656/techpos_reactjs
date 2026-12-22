@@ -16,7 +16,7 @@ test("catalog, barcode checkout, durable offline reload, retry deduplication and
   await page.getByLabel("Password", { exact: true }).fill("CounterPassword123");
   await page.getByLabel("Confirm password").fill("CounterPassword123");
   await page.getByRole("button", { name: "Create your workspace" }).click();
-  await page.getByRole("button", { name: "Finish later" }).click();
+  await page.getByRole("button", { name: "Skip for now" }).click();
   await expect(
     page.getByRole("heading", { name: "Hello, Counter." }),
   ).toBeVisible();

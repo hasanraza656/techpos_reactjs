@@ -28,7 +28,14 @@ export function ModulesPage() {
     </>
   );
 }
-export function ModulesContent({ recommended }: { recommended?: string[] }) {
+export function ModulesContent({
+  recommended,
+  compact = false,
+}: {
+  recommended?: string[];
+  /** A short on/off list, used by business setup. */
+  compact?: boolean;
+}) {
   const { business } = useWorkspace();
   const client = useQueryClient();
   const notify = useClient((s) => s.notify);
@@ -57,6 +64,40 @@ export function ModulesContent({ recommended }: { recommended?: string[] }) {
       .filter((m) =>
         `${m.name} ${m.category}`.toLowerCase().includes(search.toLowerCase()),
       ) ?? [];
+  if (compact)
+    return (
+      <>
+        <ErrorBox error={toggle.error} />
+        <ul className="module-switches">
+          {list.map((m) => (
+            <li key={m.key}>
+              <span>
+                <strong>{m.name}</strong>
+                {m.availability === "planned" && (
+                  <small>Workflow in development.</small>
+                )}
+              </span>
+              {m.included ? (
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={m.enabled}
+                  aria-label={m.name}
+                  disabled={
+                    toggle.isPending ||
+                    !business.permissions.includes("modules.manage")
+                  }
+                  // Switching off is safe here: records stay, and dependents are refused.
+                  onClick={() => toggle.mutate(m)}
+                />
+              ) : (
+                <Link to="/subscription">Upgrade</Link>
+              )}
+            </li>
+          ))}
+        </ul>
+      </>
+    );
   return (
     <>
       <div className="input-icon search-input">
