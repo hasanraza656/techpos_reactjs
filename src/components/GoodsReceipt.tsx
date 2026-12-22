@@ -1,10 +1,14 @@
 import { forwardRef, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { PackageCheck, Printer, Tags, Wallet } from "lucide-react";
 import { json, useClient } from "../lib/api";
 import { attemptKey, methodLabel, ops } from "../lib/operations";
-import type { CollectionMethod, OpsSetup } from "../lib/operations";
+import type {
+  CollectionMethod,
+  OpsSetup,
+  SerialTracking,
+} from "../lib/operations";
 import { formatted } from "../lib/decimal";
 import { entryTime, money, scaledOr0, useOnline } from "../lib/ledger";
 import { printElement } from "../lib/printing";
@@ -15,6 +19,7 @@ import {
   warehouseOf,
   qty,
   unwrap,
+  withSerialQuantity,
 } from "../lib/purchasing";
 import type {
   DraftLine,
@@ -23,6 +28,7 @@ import type {
   PurchaseOrder,
 } from "../lib/purchasing";
 import { LinesEditor, SupplierPicker } from "./PurchaseLines";
+import { serialEntryError } from "../lib/serials";
 import type { SupplierChoice } from "./PurchaseLines";
 import { ErrorBox, Loading } from "./ui";
 import { useI18n } from "../i18n/core";
@@ -91,6 +97,12 @@ export const GoodsReceiptDocument = forwardRef<
                     {l.expiry_date &&
                       ` · ${t("grn.expiresOn", { date: dateText(l.expiry_date, locale) })}`}
                   </small>
+                  {!!l.serials?.length && (
+                    <small className="grn-serials">
+                      {t("grn.serialsDoc", { list: "" })}
+                      <bdi dir="ltr">{l.serials.join(", ")}</bdi>
+                    </small>
+                  )}
                 </td>
                 <td className="num">{qty(l.quantity)}</td>
                 <td className="num">{l.unit_cost}</td>
@@ -281,7 +293,36 @@ export function GoodsReceiptForm({
   const shift = setup.shift?.branch === branch ? setup.shift : null;
   const branchName =
     setup.branches.find((b) => b.public_id === branch)?.name ?? "this branch";
-  const total = lines.reduce((s, l) => s + (draftLineTotal(l) ?? 0n), 0n);
+  // Purchase-order lines don't say whether the product tracks IMEI / serials: look it up.
+  const tenant = useClient((s) => s.tenant);
+  const unknown = [
+    ...new Set(
+      lines
+        .filter((l) => l.product.serial_tracking === undefined)
+        .map((l) => l.product.public_id),
+    ),
+  ];
+  const lookups = useQueries({
+    queries: unknown.map((id) => ({
+      queryKey: ["product-serial-tracking", tenant, id],
+      queryFn: ({ signal }: { signal: AbortSignal }) =>
+        ops<{ serial_tracking?: SerialTracking | null }>(`products/${id}`, {
+          signal,
+        }),
+      staleTime: 60_000,
+    })),
+  });
+  const serialMode = (l: { product: DraftLine["product"] }) => {
+    if (l.product.serial_tracking !== undefined) return l.product.serial_tracking;
+    const i = unknown.indexOf(l.product.public_id);
+    return lookups[i]?.data?.serial_tracking ?? undefined;
+  };
+  const trackingFailed = lines.filter((l) => {
+    const i = unknown.indexOf(l.product.public_id);
+    return i >= 0 && !!lookups[i]?.error;
+  });
+  const effective = lines.map((l) => withSerialQuantity(l, serialMode(l)));
+  const total = effective.reduce((s, l) => s + (draftLineTotal(l) ?? 0n), 0n);
   async function submit() {
     if (lock.current) return;
     setError(undefined);
@@ -295,7 +336,15 @@ export function GoodsReceiptForm({
             : "Choose a branch.",
         );
       if (!warehouse) throw new Error("Choose the stockroom the goods go into.");
-      const built = buildLines(lines, !!order);
+      for (const l of effective) {
+        const mode = serialMode(l);
+        if (mode !== "serial" && mode !== "imei") continue;
+        if (!l.serials?.length)
+          throw new Error(`${l.product.name}: ${t("adjust.serialNeeded")}`);
+        const problem = serialEntryError(t, mode, l.serials, l.product.name);
+        if (problem) throw new Error(problem);
+      }
+      const built = buildLines(effective, !!order);
       const body: GoodsReceiptPayload = {
         supplier: supplier.public_id,
         branch,
@@ -437,7 +486,13 @@ export function GoodsReceiptForm({
         currency={business.currency}
         receiving={!!order}
         expiry
+        serialMode={serialMode}
       />
+      {trackingFailed.map((l) => (
+        <div className="alert warn compact" role="status" key={l.key}>
+          {t("grn.serialCheckFailed", { name: l.product.name })}
+        </div>
+      ))}
       {lines.some((l) => l.product.track_expiry && !l.expiry_date) && (
         <div className="alert warn compact" role="status">
           {t("grn.expiryMissing")}
@@ -528,6 +583,7 @@ export function GoodsReceiptForm({
           busy ||
           !online ||
           !lines.length ||
+          lookups.some((q) => q.isPending) ||
           (paidNow && method === "cash" && !shift)
         }
       >

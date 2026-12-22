@@ -777,6 +777,160 @@ export const en = {
     "Some products that track expiry have no date yet — you can still post.",
   "grn.expiresOn": "Exp {date}",
   "grn.printLabels": "Print labels",
+  // ── IMEI / serial numbers and warranty ──
+  "nav.serialLookup": "Serial / IMEI lookup",
+  "serial.badgeImei": "IMEI",
+  "serial.badgeSerial": "Serial no.",
+  "serial.entryLabelImei": "IMEI numbers",
+  "serial.entryLabelSerial": "Serial numbers",
+  "serial.entryHint":
+    "Scan one and press Enter, or paste a list (one per line). The quantity follows the count.",
+  "serial.scanPlaceholder": "Scan IMEI / serial and press Enter",
+  "serial.add": "Add",
+  "serial.countOf": "{count} of {total}",
+  "serial.count": "{count} entered",
+  "serial.remove": "Remove {value}",
+  "serial.clearAll": "Clear all",
+  "serial.invalidImei":
+    "{value} is not a valid IMEI — an IMEI has exactly 15 digits.",
+  "serial.badCheckDigit":
+    "{value}: the last digit doesn’t match. Scan again or check the number on the box.",
+  "serial.invalidSerial":
+    "{value} is not a valid serial number — use 3–60 letters, digits, spaces, - or /.",
+  "serial.duplicate": "{value} is entered twice.",
+  "serial.fixErrors": "Fix the highlighted numbers first.",
+  "serial.countMismatch":
+    "{name}: enter exactly {quantity} IMEI / serial numbers ({count} entered).",
+  "serial.tooMany": "At most 500 numbers can be entered on one line.",
+  "serial.inStockList": "In stock here",
+  "serial.filter": "Search or scan",
+  "serial.noneInStock":
+    "No units of this product are in stock in this stockroom.",
+  "serial.noMatch": "No unit in stock here matches “{value}”.",
+  "serial.alreadyChosen": "{value} is already selected.",
+  "serial.selected": "{count} selected",
+  "serial.showingFirst":
+    "Showing the first {count} — search to narrow the list.",
+  "serial.receivedOn": "In stock since {date}",
+  "serial.notInList": "Selected, no longer in stock here",
+  "serial.needsInternet": "Choosing serial numbers needs a connection.",
+
+  "pos.serialTitle": "Select serial / IMEI",
+  "pos.serialDesc":
+    "{name}: scan the IMEI on the box or tick the units you are selling — one number per unit.",
+  "pos.serialConfirm": "Add {count} to sale",
+  "pos.serialUpdate": "Update sale ({count})",
+  "pos.serialRemoveLine": "Remove from sale",
+  "pos.serialNeedsInternet": "Needs internet",
+  "pos.serialOffline":
+    "{name} has IMEI / serial numbers and can only be sold online. Reconnect, or sell it later.",
+  "pos.serialOfflineCart":
+    "This sale has IMEI / serial items. Reconnect to complete it, or remove them.",
+  "pos.serialMissing":
+    "{name}: choose the IMEI / serial number of every unit ({count} of {quantity}).",
+  "pos.serialInCart": "{serial} is already in this sale.",
+  "pos.serialDropped":
+    "The connection dropped before the server confirmed this sale. The cart is kept. Press Complete sale again when you are back online — it cannot be recorded twice.",
+  "pos.serialEdit": "Choose IMEI / serials of {name}",
+  "pos.warrantyMonths": "Warranty {months} months",
+  "pos.warrantyNote": "Warranty: {note}",
+  "pos.serialScanned": "{serial} added ({name}).",
+
+  "receipt.imei": "IMEI",
+  "receipt.serialNo": "S/N",
+  "receipt.warrantyMonths": "Warranty: {months} months — till {date}",
+  "receipt.warrantyMonthsNote": "Warranty: {months} months ({note}) — till {date}",
+  "receipt.warrantyMonthsOnly": "Warranty: {months} months",
+  "receipt.warrantyNote": "Warranty: {note}",
+
+  "sales.searchLabel": "Search receipt no. or IMEI / serial",
+  "sales.serialsToReturn": "Units coming back ({count} selected)",
+  "sales.serialsHint":
+    "Tick the IMEI / serial number of each unit the customer returned.",
+  "sales.serialReturned": "already returned",
+  "sales.serialPickOne":
+    "{name}: tick the IMEI / serial numbers of the units being returned.",
+  "sales.serialWriteOff":
+    "Units not put back in stock are marked as written off.",
+
+  "product.serialTracking": "Serial / IMEI tracking",
+  "product.serialNone": "None",
+  "product.serialSerial": "Serial number",
+  "product.serialImei": "IMEI (mobile phones)",
+  "product.serialHint":
+    "Each unit gets its own number when stock comes in and when it is sold. Can only be changed while the product has no stock.",
+  "product.serialWholeOnly":
+    "Only inventory products counted in whole units can track serial numbers.",
+  "product.warrantyMonths": "Warranty (months, 0–120)",
+  "product.warrantyNote": "Warranty note (optional)",
+  "product.warrantyNotePlaceholder": "Company warranty",
+  "product.warrantyInvalid":
+    "Warranty months must be a whole number from 0 to 120.",
+
+  "adjust.serialAdd": "Add units",
+  "adjust.serialRemove": "Remove units",
+  "adjust.serialDirection": "Add or remove",
+  "adjust.serialQuantity": "Quantity: {count} (from the numbers below)",
+  "adjust.serialRemoveHint":
+    "Tick the units being removed (damaged, lost or expired).",
+  "adjust.serialNeeded": "Enter or choose at least one IMEI / serial number.",
+
+  "grn.serialsFor": "IMEI / serial numbers of {name}",
+  "grn.serialsDoc": "IMEI / S/N: {list}",
+  "grn.serialCheckFailed":
+    "Could not check whether {name} tracks serial numbers. If posting fails, remove the line and add the product again.",
+
+  "count.serialNote": "Serial items: adjust with serial numbers",
+  "count.serialBlockedTitle":
+    "Serial-number items can’t be adjusted by a count.",
+  "count.serialBlockedHelp":
+    "Make their counted quantity match the system (or recount), complete the count, then record the missing or extra units in Product catalog → Record stock with their IMEI / serial numbers.",
+  "count.serialWarn":
+    "These serial-number items have a difference and will stop completion: {names}.",
+  "count.openCatalog": "Open Product catalog",
+
+  "lookup.eyebrow": "WARRANTY & CLAIMS",
+  "lookup.title": "Serial / IMEI lookup",
+  "lookup.description":
+    "Scan or type an IMEI or serial number (or its last 5+ digits) to see where the unit is, who bought it and its warranty.",
+  "lookup.search": "IMEI or serial number",
+  "lookup.placeholder": "Scan or type at least 5 characters",
+  "lookup.find": "Find",
+  "lookup.tooShort": "Enter at least 5 characters.",
+  "lookup.none": "No unit matches “{q}”.",
+  "lookup.noAccess":
+    "You need permission to view sales or inventory to look up serial numbers.",
+  "lookup.results.one": "1 unit found",
+  "lookup.results.other": "{count} units found",
+  "lookup.status.in_stock": "In stock",
+  "lookup.status.sold": "Sold",
+  "lookup.status.written_off": "Written off",
+  "lookup.where": "In stock at {warehouse}",
+  "lookup.soldOn": "Sold {date}",
+  "lookup.receipt": "Receipt",
+  "lookup.customer": "Customer",
+  "lookup.walkIn": "Walk-in customer",
+  "lookup.cashier": "Cashier",
+  "lookup.openReceipt": "Open receipt",
+  "lookup.warrantyActive": "Warranty active · {days} days left",
+  "lookup.warrantyToday": "Warranty ends today",
+  "lookup.warrantyExpired": "Warranty expired {days} days ago",
+  "lookup.warrantyNone": "No warranty",
+  "lookup.warrantyUnsold": "{months}-month warranty starts when sold",
+  "lookup.warrantyTill": "Till {date}",
+  "lookup.history": "History",
+  "lookup.event.received": "Received into stock",
+  "lookup.event.sold": "Sold",
+  "lookup.event.returned": "Returned by customer",
+  "lookup.event.written_off": "Written off",
+  "lookup.source.goods_receipt": "Goods receipt",
+  "lookup.source.sale": "Sale",
+  "lookup.source.sale_return": "Return",
+  "lookup.source.adjustment": "Stock adjustment",
+  "lookup.by": "by {name}",
+  "lookup.receiptTitle": "Sale receipt",
+  "lookup.receiptDesc": "Reprint the original receipt for a warranty claim.",
+  "lookup.print": "Print receipt",
 } satisfies Record<string, string>;
 
 export type MessageKey = keyof typeof en;

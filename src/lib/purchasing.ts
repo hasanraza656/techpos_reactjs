@@ -1,7 +1,7 @@
 // Suppliers & purchasing (kharidari): API types and helpers.
 // Sign convention on the supplier ledger: + we owe the supplier more, − we owe less.
 import { formatted, roundRatio, scaled } from "./decimal";
-import type { CollectionMethod, OpsSetup } from "./operations";
+import type { CollectionMethod, OpsSetup, SerialTracking } from "./operations";
 
 export type Supplier = {
   public_id: string;
@@ -145,6 +145,8 @@ export type GoodsReceipt = Omit<GoodsReceiptRow, "supplier"> & {
     purchase_order_line: string | { public_id: string } | null;
     /** Expiry date recorded with this line (servers with expiry tracking). */
     expiry_date?: string | null;
+    /** IMEI / serial numbers received on this line. */
+    serials?: string[];
   }[];
   payment: {
     public_id?: string;
@@ -168,6 +170,8 @@ export type GoodsReceiptPayload = {
     purchase_order_line?: string;
     /** Y-m-d; creates an expiry lot for this line's quantity. */
     expiry_date?: string;
+    /** One IMEI / serial per unit (serial-tracked products only). */
+    serials?: string[];
   }[];
   /** Cash comes from the receiver's own open shift in that branch (`shift` optional; the server finds it). */
   payment?: {
@@ -333,6 +337,8 @@ export type DraftLine = {
     unit?: string;
     /** Unknown (undefined) for lines that came from a purchase order. */
     track_expiry?: boolean;
+    /** Unknown (undefined) for lines that came from a purchase order. */
+    serial_tracking?: SerialTracking;
   };
   quantity: string;
   unit_cost: string;
@@ -345,7 +351,21 @@ export type DraftLine = {
   last_cost?: { unit_cost: string; at: string | null } | null;
   /** Goods receipt only: expiry date (Y-m-d) of what arrived. */
   expiry_date?: string;
+  /** Goods receipt only: IMEI / serials of what arrived (serial-tracked products). */
+  serials?: string[];
 };
+/**
+ * A serial-tracked line's quantity is the number of serials entered; use this copy of the
+ * line for totals and posting.
+ */
+export function withSerialQuantity(
+  l: DraftLine,
+  mode: SerialTracking | undefined,
+): DraftLine {
+  return mode === "serial" || mode === "imei"
+    ? { ...l, quantity: String(l.serials?.length ?? 0) }
+    : l;
+}
 /** Validate draft lines and build the wire lines plus the server-equivalent total. */
 export function buildLines(lines: DraftLine[], withOrderLine: boolean) {
   if (!lines.length) throw new Error("Add at least one product.");
@@ -377,6 +397,7 @@ export function buildLines(lines: DraftLine[], withOrderLine: boolean) {
         ? { purchase_order_line: l.purchase_order_line }
         : {}),
       ...(expiry ? { expiry_date: expiry } : {}),
+      ...(l.serials?.length ? { serials: l.serials } : {}),
     };
   });
   return { lines: wire, total };

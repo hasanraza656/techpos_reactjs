@@ -68,6 +68,8 @@ export type StockCountProduct = {
   unit?: string;
   barcode: string | null;
   category: string | null;
+  /** IMEI / serial tracking ("none" | "serial" | "imei"); absent on older servers. */
+  serial_tracking?: string;
 };
 export type StockCountLine = {
   product: StockCountProduct;

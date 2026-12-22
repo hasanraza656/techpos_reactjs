@@ -111,7 +111,16 @@ export type Product = {
   plu?: number | null;
   /** Expiry dates are recorded for this product (basic expiry tracking). */
   track_expiry?: boolean;
+  /** IMEI / serial-number tracking; absent on servers/caches that predate it (= none). */
+  serial_tracking?: SerialTracking;
+  /** Warranty given with each unit sold (0–120 months; null = none). */
+  warranty_months?: number | null;
+  warranty_note?: string | null;
 };
+export type SerialTracking = "none" | "serial" | "imei";
+/** Whether a product needs an IMEI / serial number per unit. */
+export const isSerialized = (p?: { serial_tracking?: string | null } | null) =>
+  p?.serial_tracking === "serial" || p?.serial_tracking === "imei";
 export type Customer = {
   public_id: string;
   name: string;
@@ -124,7 +133,13 @@ export type Customer = {
   credit_limit?: string;
   marketing_consent?: boolean;
 };
-export type CartLine = { product: Product; quantity: string; discount: string };
+export type CartLine = {
+  product: Product;
+  quantity: string;
+  discount: string;
+  /** Serialized products: one IMEI / serial per unit (quantity = serials.length). */
+  serials?: string[];
+};
 export type PaymentMethod =
   | "cash"
   | "external_card"
@@ -141,6 +156,8 @@ export type SalePayload = {
     quantity: string;
     discount: string;
     expected_unit_price: string;
+    /** Required (one per unit) for serial-tracked products; omitted otherwise. */
+    serials?: string[];
   }[];
   cart_discount: string;
   expected_total: string;
@@ -199,6 +216,14 @@ export type SaleDocument = {
     tax: string;
     line_discount: string;
     cart_discount: string;
+    /** IMEI / serial numbers sold on this line (servers with serial tracking). */
+    serials?: string[];
+    /** Serials of this line already brought back by returns. */
+    returned_serials?: string[];
+    warranty_months?: number | null;
+    warranty_note?: string | null;
+    /** Y-m-d, tenant business date + months; null without warranty. */
+    warranty_ends_at?: string | null;
   }[];
   payments: {
     method: string;
@@ -285,6 +310,8 @@ export type ReturnResult = {
     total: string;
     tax?: string;
     restocked?: boolean | number;
+    /** IMEI / serial numbers returned on this line. */
+    serials?: string[];
   }[];
   /** Current receipt header for the return's branch (printed when created). */
   receipt_header?: ReceiptHeader | null;

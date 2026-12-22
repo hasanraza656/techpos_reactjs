@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { Printer } from "lucide-react";
@@ -34,6 +34,13 @@ export function SalesPage() {
   const [to, setTo] = useState(from);
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState("");
+  // Receipt number, or an IMEI / serial sold on the sale (server matches both).
+  const [search, setSearch] = useState("");
+  const [term, setTerm] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => setTerm(search.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [search]);
   const list = useQuery({
     queryKey: [
       "sale-history",
@@ -42,6 +49,7 @@ export function SalesPage() {
       from,
       to,
       page,
+      term,
     ],
     queryFn: () =>
       ops<
@@ -55,7 +63,7 @@ export function SalesPage() {
             | "finalized_at"
           >
         >
-      >("sales?" + query({ branch: o.branch, from, to, page })),
+      >("sales?" + query({ branch: o.branch, from, to, page, q: term })),
     enabled: o.ready,
   });
   if (o.setup.error) return <ErrorBox error={o.setup.error} />;
@@ -94,6 +102,19 @@ export function SalesPage() {
             value={to}
             onChange={(e) => {
               setTo(e.target.value);
+              setPage(1);
+            }}
+          />
+        </label>
+        <label>
+          {t("sales.searchLabel")}
+          <input
+            type="search"
+            dir="auto"
+            maxLength={60}
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
               setPage(1);
             }}
           />
@@ -357,18 +378,32 @@ function ReturnForm({
   const [key] = useState(crypto.randomUUID());
   const [reason, setReason] = useState("");
   const [values, setValues] = useState(() =>
-    sale.lines.map(() => ({ quantity: "0.000", restock: true })),
+    sale.lines.map(() => ({
+      quantity: "0.000",
+      restock: true,
+      serials: [] as string[],
+    })),
   );
+  // IMEI / serial lines: the units still with the customer, picked one by one.
+  const sold = sale.lines.map((l) =>
+    (l.serials ?? []).filter((s) => !(l.returned_serials ?? []).includes(s)),
+  );
+  const serialLine = (i: number) => !!sale.lines[i].serials?.length;
+  const quantityOf = (i: number) =>
+    serialLine(i)
+      ? formatted(BigInt(values[i].serials.length) * 1000n, 3)
+      : values[i].quantity;
   const [localError, setLocalError] = useState<unknown>();
   const save = useMutation({
     mutationFn: async () => {
       const lines = sale.lines.flatMap((l, i) =>
-        scaled(values[i].quantity, 3) > 0n
+        scaled(quantityOf(i), 3) > 0n
           ? [
               {
                 product: l.product,
-                quantity: values[i].quantity,
+                quantity: quantityOf(i),
                 restock: values[i].restock,
+                ...(serialLine(i) ? { serials: values[i].serials } : {}),
               },
             ]
           : [],
@@ -386,7 +421,7 @@ function ReturnForm({
         e.preventDefault();
         setLocalError(undefined);
         try {
-          const quantities = values.map((v) => scaled(v.quantity, 3));
+          const quantities = values.map((_, i) => scaled(quantityOf(i), 3));
           if (!quantities.some((q) => q > 0n))
             throw new Error(t("sales.enterQuantity"));
           save.mutate();
@@ -398,6 +433,53 @@ function ReturnForm({
       <ErrorBox error={save.error ?? localError} />
       {sale.lines.map((l, i) => (
         <div className="tender-row" key={l.product ?? i}>
+          {serialLine(i) ? (
+            <fieldset className="serial-return">
+              <legend>
+                <bdi>{l.name}</bdi> ·{" "}
+                {t("sales.serialsToReturn", { count: values[i].serials.length })}
+              </legend>
+              <small className="muted">{t("sales.serialsHint")}</small>
+              <ul className="serial-list">
+                {(l.serials ?? []).map((serial) => {
+                  const back = !sold[i].includes(serial);
+                  return (
+                    <li key={serial}>
+                      <label className="check-label serial-option">
+                        <input
+                          type="checkbox"
+                          disabled={back}
+                          checked={values[i].serials.includes(serial)}
+                          onChange={(e) =>
+                            setValues((items) =>
+                              items.map((v, j) =>
+                                j !== i
+                                  ? v
+                                  : {
+                                      ...v,
+                                      serials: e.target.checked
+                                        ? [...v.serials, serial]
+                                        : v.serials.filter((x) => x !== serial),
+                                    },
+                              ),
+                            )
+                          }
+                        />
+                        <bdi dir="ltr" className="serial-text">
+                          {serial}
+                        </bdi>
+                        {back && (
+                          <small className="muted">
+                            {t("sales.serialReturned")}
+                          </small>
+                        )}
+                      </label>
+                    </li>
+                  );
+                })}
+              </ul>
+            </fieldset>
+          ) : (
           <label>
             {t("sales.returnQuantity", { name: l.name })}
             <input
@@ -424,6 +506,7 @@ function ReturnForm({
               })}
             </small>
           </label>
+          )}
           {!!l.stock_tracked && (
             <label className="check-label">
               <input
@@ -439,6 +522,9 @@ function ReturnForm({
               />
               {t("sales.restock")}
             </label>
+          )}
+          {serialLine(i) && !values[i].restock && !!values[i].serials.length && (
+            <small className="muted">{t("sales.serialWriteOff")}</small>
           )}
         </div>
       ))}

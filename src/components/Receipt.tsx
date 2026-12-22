@@ -9,6 +9,7 @@ import type {
 import { headerForBranch, useReceiptBranding } from "../hooks/useReceiptBranding";
 import { message, receiptLanguage } from "../i18n/core";
 import type { MessageKey, ReceiptLanguage } from "../i18n/core";
+import { looksLikeImei, receiptDate } from "../lib/serials";
 // Server rows are UTC "YYYY-MM-DD HH:MM:SS"; Safari rejects the space form.
 function receiptTime(value: string) {
   const iso = value.includes("T") ? value : value.replace(" ", "T");
@@ -93,6 +94,54 @@ const methodKey = (method: string): MessageKey | null =>
   )
     ? (`method.${method}` as MessageKey)
     : null;
+/** IMEI / serial numbers under an item, one per line (always LTR). */
+function SerialLines({ serials, t }: { serials?: string[]; t: Labels }) {
+  if (!serials?.length) return null;
+  const label = looksLikeImei(serials)
+    ? t.l("receipt.imei")
+    : t.l("receipt.serialNo");
+  return (
+    <small className="receipt-serials">
+      {serials.map((s) => (
+        <span key={s} className="receipt-text-line">
+          {label}: <V>{s}</V>
+        </span>
+      ))}
+    </small>
+  );
+}
+/** "Warranty: 12 months — till 22 Dec 2027" (or the note) under a sold item. */
+function WarrantyLine({
+  months,
+  note,
+  endsAt,
+  t,
+}: {
+  months?: number | null;
+  note?: string | null;
+  endsAt?: string | null;
+  t: Labels;
+}) {
+  const text = note ? <span dir="auto">{note}</span> : null;
+  const vars = {
+    months: <V>{months}</V>,
+    note: text,
+    date: endsAt ? <V>{receiptDate(endsAt)}</V> : null,
+  };
+  const key: MessageKey | null =
+    months && endsAt
+      ? note
+        ? "receipt.warrantyMonthsNote"
+        : "receipt.warrantyMonths"
+      : months
+        ? "receipt.warrantyMonthsOnly"
+        : note
+          ? "receipt.warrantyNote"
+          : null;
+  return key ? (
+    <small className="receipt-warranty receipt-text-line">{t.s(key, vars)}</small>
+  ) : null;
+}
 function MethodName({ method, t }: { method: string; t: Labels }) {
   const key = methodKey(method);
   return <>{key ? t.l(key) : method.replaceAll("_", " ")}</>;
@@ -299,6 +348,13 @@ export const Receipt = forwardRef<
                     </>
                   )}
                 </small>
+                <SerialLines serials={l.serials} t={t} />
+                <WarrantyLine
+                  months={l.warranty_months}
+                  note={l.warranty_note}
+                  endsAt={l.warranty_ends_at}
+                  t={t}
+                />
               </td>
               <td>
                 <V>{l.quantity}</V>
@@ -426,6 +482,7 @@ export const ReturnReceipt = forwardRef<
                 <tr key={i}>
                   <td>
                     <span dir="auto">{l.name}</span>
+                    <SerialLines serials={l.serials} t={t} />
                   </td>
                   <td>
                     <V>{l.quantity}</V>

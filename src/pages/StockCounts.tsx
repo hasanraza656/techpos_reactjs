@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import { useOperations } from "../hooks/useOperations";
 import { ApiError, useClient } from "../lib/api";
-import { attemptKey, ops, query } from "../lib/operations";
+import { attemptKey, isSerialized, ops, query } from "../lib/operations";
 import type { OpsSetup, Page, Product } from "../lib/operations";
 import { entryTime, useOnline } from "../lib/ledger";
 import { printElement } from "../lib/printing";
@@ -62,6 +62,7 @@ import { StockCountSheet } from "../components/StockCountSheet";
 import { ModuleOff } from "../components/ModuleOff";
 import { OperationLocation } from "../components/OperationLocation";
 import { ErrorBox, Loading, Modal, PageTitle } from "../components/ui";
+import { useI18n } from "../i18n/core";
 
 type Business = { name: string; currency: string; timezone: string };
 type Attempt = { fingerprint: string; key: string } | null;
@@ -2005,6 +2006,7 @@ function LinesTable({
   /** Completed/cancelled: show the frozen variance and value. */
   closed?: boolean;
 }) {
+  const { t } = useI18n();
   return (
     <div className="responsive-table">
       <table className="khata-table count-table">
@@ -2059,6 +2061,11 @@ function LinesTable({
                       .filter(Boolean)
                       .join(" · ")}
                   </small>
+                  {isSerialized(l.product) && (
+                    <small className="serial-count-note">
+                      {t("count.serialNote")}
+                    </small>
+                  )}
                 </td>
                 {seeExpected && (
                   <td className="num" data-label={closed ? "Expected" : "System"}>
@@ -2173,6 +2180,7 @@ function ReviewComplete({
   business: Business;
   onCompleted: (count: StockCountDetail) => void;
 }) {
+  const { t } = useI18n();
   const tenant = useClient((s) => s.tenant);
   const online = useOnline();
   const [note, setNote] = useState("");
@@ -2194,6 +2202,21 @@ function ReviewComplete({
   });
   const detail = live.data ?? count;
   const summary = detail.summary;
+  // A quantity-only count can't say which IMEI / serial is missing: the server refuses
+  // to complete while a serial item has a difference.
+  const serialDiffs = (differences.data ?? []).filter((l) => {
+    if (!isSerialized(l.product)) return false;
+    const v =
+      l.variance_quantity !== null
+        ? varianceOf(l.variance_quantity, "0")
+        : varianceOf(l.counted_quantity, l.expected_quantity ?? l.current_quantity);
+    return v !== null && v !== 0n;
+  });
+  const serialBlocked =
+    error instanceof ApiError &&
+    Object.values(error.errors)
+      .flat()
+      .some((m) => /serial/i.test(m));
   const viewCost = detail.can.view_cost;
   const counted = summary?.counted ?? detail.progress.counted;
   const uncounted =
@@ -2271,7 +2294,25 @@ function ReviewComplete({
           onChange={(e) => setNote(e.target.value)}
         />
       </label>
-      <ErrorBox error={error} />
+      {!!serialDiffs.length && !serialBlocked && (
+        <div className="alert warn compact" role="status">
+          {t("count.serialWarn", {
+            names: serialDiffs.map((l) => l.product.name).join(", "),
+          })}
+        </div>
+      )}
+      {serialBlocked ? (
+        <div className="alert error serial-blocked" role="alert">
+          <div>
+            <strong>{t("count.serialBlockedTitle")}</strong>
+            <p>{Object.values(error.errors).flat().join(" ")}</p>
+            <p>{t("count.serialBlockedHelp")}</p>
+            <Link to="/catalog">{t("count.openCatalog")}</Link>
+          </div>
+        </div>
+      ) : (
+        <ErrorBox error={error} />
+      )}
       <button
         type="button"
         className="button full mt"

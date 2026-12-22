@@ -1,16 +1,18 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Plus, Trash2 } from "lucide-react";
 import { useClient } from "../lib/api";
 import { ops, query } from "../lib/operations";
-import type { Page, Product } from "../lib/operations";
+import type { Page, Product, SerialTracking } from "../lib/operations";
 import { formatted } from "../lib/decimal";
 import { scaledOr0 } from "../lib/ledger";
-import { draftLineTotal, qty } from "../lib/purchasing";
+import { draftLineTotal, qty, withSerialQuantity } from "../lib/purchasing";
 import type { DraftLine, Supplier } from "../lib/purchasing";
 import { ErrorBox } from "./ui";
 import { useI18n } from "../i18n/core";
+import { SerialEntry } from "./SerialInput";
+
 
 function useDebounced(value: string, ms = 250) {
   const [debounced, setDebounced] = useState(value);
@@ -195,6 +197,7 @@ export function LinesEditor({
   currency,
   receiving = false,
   expiry = false,
+  serialMode,
 }: {
   lines: DraftLine[];
   setLines: Dispatch<SetStateAction<DraftLine[]>>;
@@ -206,6 +209,8 @@ export function LinesEditor({
   receiving?: boolean;
   /** Goods receipt: an expiry date per line (recommended for expiry-tracked products). */
   expiry?: boolean;
+  /** Goods receipt: tracking mode of a line's product; serial lines get a serial entry box. */
+  serialMode?: (l: DraftLine) => SerialTracking | undefined;
 }) {
   const { t } = useI18n();
   const [notice, setNotice] = useState("");
@@ -234,8 +239,12 @@ export function LinesEditor({
           type: p.type,
           unit: p.unit,
           track_expiry: p.track_expiry,
+          serial_tracking: p.serial_tracking ?? "none",
         },
         quantity: p.type === "standard" ? "1" : "",
+        ...(serialMode && (p.serial_tracking === "serial" || p.serial_tracking === "imei")
+          ? { serials: [] }
+          : {}),
         unit_cost: p.cost_price ?? "",
       },
     ]);
@@ -272,8 +281,16 @@ export function LinesEditor({
       /* optional hint */
     }
   }
-  const total = lines.reduce((sum, l) => sum + (draftLineTotal(l) ?? 0n), 0n);
-  const incomplete = lines.some((l) => draftLineTotal(l) === null);
+  const modeOf = (l: DraftLine) => serialMode?.(l);
+  const serialOn = (l: DraftLine) =>
+    modeOf(l) === "serial" || modeOf(l) === "imei";
+  const effective = (l: DraftLine) => withSerialQuantity(l, modeOf(l));
+  const total = lines.reduce(
+    (sum, l) => sum + (draftLineTotal(effective(l)) ?? 0n),
+    0n,
+  );
+  const incomplete = lines.some((l) => draftLineTotal(effective(l)) === null);
+  const columns = 5 + (receiving ? 1 : 0) + (expiry ? 1 : 0);
   return (
     <section className="purchase-lines" aria-label="Products">
       <ProductPicker branch={branch} warehouse={warehouse} onPick={add} />
@@ -302,7 +319,8 @@ export function LinesEditor({
             </thead>
             <tbody>
               {lines.map((l) => {
-                const lt = draftLineTotal(l);
+                const serial = serialOn(l);
+                const lt = draftLineTotal(effective(l));
                 const remaining =
                   l.ordered !== undefined
                     ? scaledOr0(l.ordered, 3) - scaledOr0(l.received, 3)
@@ -311,7 +329,8 @@ export function LinesEditor({
                   remaining !== null &&
                   scaledOr0(l.quantity.trim(), 3) > remaining;
                 return (
-                  <tr key={l.key}>
+                  <Fragment key={l.key}>
+                  <tr className={serial ? "has-serials" : undefined}>
                     <td className="wrap">
                       {l.product.name}
                       <small>
@@ -333,16 +352,27 @@ export function LinesEditor({
                       </td>
                     )}
                     <td>
-                      <input
-                        className="cell-input"
-                        inputMode="decimal"
-                        aria-label={`Quantity of ${l.product.name}`}
-                        value={l.quantity}
-                        onChange={(e) =>
-                          update(l.key, { quantity: e.target.value })
-                        }
-                      />
-                      {over && <small>More than ordered — allowed.</small>}
+                      {serial ? (
+                        <output
+                          className="serial-qty"
+                          aria-label={`Quantity of ${l.product.name}`}
+                        >
+                          {l.serials?.length ?? 0}
+                        </output>
+                      ) : (
+                        <input
+                          className="cell-input"
+                          inputMode="decimal"
+                          aria-label={`Quantity of ${l.product.name}`}
+                          value={l.quantity}
+                          onChange={(e) =>
+                            update(l.key, { quantity: e.target.value })
+                          }
+                        />
+                      )}
+                      {over && !serial && (
+                        <small>More than ordered — allowed.</small>
+                      )}
                     </td>
                     <td>
                       <input
@@ -397,6 +427,24 @@ export function LinesEditor({
                       </button>
                     </td>
                   </tr>
+                  {serial && (
+                    <tr className="serial-row">
+                      <td colSpan={columns}>
+                        <SerialEntry
+                          mode={modeOf(l)}
+                          value={l.serials ?? []}
+                          label={t("grn.serialsFor", { name: l.product.name })}
+                          expected={
+                            remaining !== null && remaining > 0n
+                              ? Number(remaining / 1000n)
+                              : undefined
+                          }
+                          onChange={(next) => update(l.key, { serials: next })}
+                        />
+                      </td>
+                    </tr>
+                  )}
+                  </Fragment>
                 );
               })}
             </tbody>

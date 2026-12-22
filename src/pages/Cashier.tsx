@@ -28,6 +28,7 @@ import {
   attemptKey,
   creditAccess,
   creditState,
+  isSerialized,
   ops,
   query,
 } from "../lib/operations";
@@ -65,6 +66,13 @@ import { OperationLocation } from "../components/OperationLocation";
 import { ExpiryBadge } from "../components/ExpiryBadge";
 import { useExpiryAlerts } from "../hooks/useExpiryAlerts";
 import { findScaleProduct } from "../lib/scaleScan";
+import { CartLineSerials, SerialPicker } from "../components/SerialPicker";
+import {
+  businessDate,
+  findAvailableSerial,
+  warrantyEnd,
+} from "../lib/serials";
+import type { AvailableSerial } from "../lib/serials";
 import { methodText, tr, useI18n } from "../i18n/core";
 import type { MessageKey } from "../i18n/core";
 type DialogName =
@@ -115,6 +123,8 @@ export function CashierPage() {
   const printWidth: PaperWidth =
     paperChoice ?? o.setup.data?.default_paper ?? "80";
   const [cacheProgress, setCacheProgress] = useState("");
+  // Serialized product whose "Select serial / IMEI" dialog is open.
+  const [serialFor, setSerialFor] = useState<Product | null>(null);
   const scanner = useRef<HTMLInputElement>(null);
   const receiptRef = useRef<HTMLDivElement>(null);
   const guideRef = useRef<HTMLDivElement>(null);
@@ -343,6 +353,17 @@ export function CashierPage() {
   const { warnIfExpired } = expiry;
   const add = useCallback((p: Product, qty = "1.000", clearSearch = true) => {
     setError(undefined);
+    if (isSerialized(p)) {
+      // One IMEI / serial per unit: the cashier picks the units; never sold offline.
+      if (clearSearch) setSearch("");
+      if (!online) setError(new Error(t("pos.serialOffline", { name: p.name })));
+      else {
+        // The picker replaces the small-screen cart sheet (one dialog at a time).
+        setMobileCart(false);
+        setSerialFor(p);
+      }
+      return;
+    }
     warnIfExpired(p);
     setCart((current) => {
       const old = current.find((l) => l.product.public_id === p.public_id);
@@ -365,7 +386,70 @@ export function CashierPage() {
     );
     if (clearSearch) setSearch("");
     scanner.current?.focus();
-  }, [warnIfExpired]);
+  }, [warnIfExpired, online, t]);
+  /** Replace the serials of a serialized product line (empty = remove the line). */
+  const applySerials = useCallback(
+    (p: Product, serials: string[]) => {
+      setError(undefined);
+      setCart((current) => {
+        const quantity = formatted(BigInt(serials.length) * 1000n, 3);
+        if (!serials.length)
+          return current.filter((l) => l.product.public_id !== p.public_id);
+        return current.some((l) => l.product.public_id === p.public_id)
+          ? current.map((l) =>
+              l.product.public_id === p.public_id
+                ? { ...l, quantity, serials }
+                : l,
+            )
+          : [...current, { product: p, quantity, discount: "0.00", serials }];
+      });
+      if (serials.length) {
+        warnIfExpired(p);
+        setRecent((current) =>
+          [p.public_id, ...current.filter((id) => id !== p.public_id)].slice(
+            0,
+            30,
+          ),
+        );
+      }
+      setSerialFor(null);
+      scanner.current?.focus();
+    },
+    [warnIfExpired],
+  );
+  /** Full product row for a unit found by its IMEI / serial (screen first, then server). */
+  async function serialProduct(row: AvailableSerial) {
+    const shown = products.data?.find((p) => p.public_id === row.product.public_id);
+    if (shown) return shown;
+    const rows = await ops<Page<Product>>(
+      "products?" +
+        query({
+          branch: o.branch,
+          warehouse: o.warehouse,
+          q: row.product.sku,
+          per_page: 20,
+        }),
+    );
+    return rows.data.find((p) => p.public_id === row.product.public_id) ?? null;
+  }
+  /** Main scan box: the code is the IMEI / serial of one unit in stock here. */
+  async function addScannedSerial(code: string, epoch: number) {
+    let row: AvailableSerial | null;
+    try {
+      row = await findAvailableSerial(o.warehouse, code);
+    } catch {
+      return false;
+    }
+    if (!row || epoch !== saleEpoch.current) return false;
+    const p = await serialProduct(row);
+    if (!p || !p.active || epoch !== saleEpoch.current) return false;
+    const line = cart.find((l) => l.product.public_id === p.public_id);
+    if (line?.serials?.includes(row.serial))
+      throw new Error(t("pos.serialInCart", { serial: row.serial }));
+    applySerials(p, [...(line?.serials ?? []), row.serial]);
+    notify(t("pos.serialScanned", { serial: row.serial, name: p.name }));
+    return true;
+  }
   async function scan() {
     const code = search.trim();
     if (!code) return;
@@ -397,6 +481,9 @@ export function CashierPage() {
         add(weighed.product, weighed.quantity, false);
         return;
       }
+      // A 15-digit code is usually an IMEI: sell that exact unit when it is in stock here.
+      const imeiLike = online && /^\d{15}$/.test(code);
+      if (imeiLike && (await addScannedSerial(code, epoch))) return;
       let matches: Product[];
       if (!online)
         matches = await cachedProducts(
@@ -440,6 +527,13 @@ export function CashierPage() {
         products.data?.length === 1
       )
         add(products.data[0], "1.000", false);
+      else if (
+        online &&
+        !imeiLike &&
+        code.length >= 3 &&
+        (await addScannedSerial(code, epoch))
+      )
+        return;
       else
         fail(
           new Error(t("pos.noBarcodeMatch")),
@@ -518,6 +612,22 @@ export function CashierPage() {
     try {
       if (!practice && o.setup.data.shift?.branch !== o.branch)
         throw new Error(t("pos.openShiftForSale"));
+      // IMEI / serial items: one number per unit, and only sold online (checked live).
+      const hasSerials = cart.some((l) => isSerialized(l.product));
+      for (const l of cart)
+        if (
+          isSerialized(l.product) &&
+          scaled(l.quantity, 3) !== BigInt(l.serials?.length ?? 0) * 1000n
+        )
+          throw new Error(
+            t("pos.serialMissing", {
+              name: l.product.name,
+              count: l.serials?.length ?? 0,
+              quantity: l.quantity.replace(/\.0+$/, ""),
+            }),
+          );
+      if (hasSerials && !online && !practice)
+        throw new Error(t("pos.serialOfflineCart"));
       const value = totals.value;
       // Send only canonical decimals the server accepts. A rejected payload is
       // otherwise queued and becomes an "attention" record after the cart clears.
@@ -596,6 +706,7 @@ export function CashierPage() {
           quantity: l.quantity,
           discount: l.discount,
           expected_unit_price: linePrice(l.product, customer?.price_tier),
+          ...(isSerialized(l.product) ? { serials: l.serials ?? [] } : {}),
         })),
         cart_discount: cartDiscount,
         expected_total: value.total,
@@ -605,8 +716,9 @@ export function CashierPage() {
           ? { credit_override_reason: approval }
           : {}),
       };
-      if (onCredit) {
-        // Never queued offline: the khata balance and limit are checked by the server now.
+      if (onCredit || (hasSerials && !practice)) {
+        // Never queued offline: the khata balance and limit, and which IMEI / serial units
+        // are still in stock, are checked by the server now.
         const { idempotency_key: _, ...body } = payload;
         payload.idempotency_key = attemptKey(creditAttempt, body);
         let sale: SaleDocument;
@@ -614,7 +726,9 @@ export function CashierPage() {
           sale = await ops<SaleDocument>("sales", json("POST", payload));
         } catch (e) {
           if (networkFailure(e))
-            throw new Error(t("pos.creditDropped"));
+            throw new Error(
+              t(onCredit ? "pos.creditDropped" : "pos.serialDropped"),
+            );
           throw e;
         }
         creditAttempt.current = null;
@@ -635,8 +749,10 @@ export function CashierPage() {
         client.invalidateQueries({ queryKey: ["pos-customer-credit"] });
         client.invalidateQueries({ queryKey: ["pos-customers"] });
         client.invalidateQueries({ queryKey: ["customers"] });
+        client.invalidateQueries({ queryKey: ["serials-available"] });
         return;
       }
+      const today = businessDate(o.business.tenant.timezone);
       const document: SaleDocument = {
         public_id: id,
         receipt_number: `LOCAL-${id.slice(0, 8).toUpperCase()}`,
@@ -673,6 +789,14 @@ export function CashierPage() {
           tax: value.rows[i].tax,
           line_discount: value.rows[i].line_discount,
           cart_discount: value.rows[i].cart_discount,
+          ...(l.serials?.length ? { serials: l.serials } : {}),
+          ...(l.product.warranty_months || l.product.warranty_note
+            ? {
+                warranty_months: l.product.warranty_months ?? null,
+                warranty_note: l.product.warranty_note ?? null,
+                warranty_ends_at: warrantyEnd(l.product.warranty_months, today),
+              }
+            : {}),
         })),
         payments: payments.map((p) => ({
           ...p,
@@ -769,7 +893,11 @@ export function CashierPage() {
     newSale: () => setDialog("new"),
     quickSearch: focusSearch,
   };
-  useShortcuts(shortcuts, actions, !!dialog || !!receipt || busy);
+  useShortcuts(
+    shortcuts,
+    actions,
+    !!dialog || !!receipt || busy || !!serialFor,
+  );
   useEffect(() => {
     if (!receipt) return;
     const print = (event: KeyboardEvent) => {
@@ -877,6 +1005,11 @@ export function CashierPage() {
         </span>
         <Plus size={16} />
       </button>
+      {!online && !practice && cart.some((l) => isSerialized(l.product)) && (
+        <div className="alert warn compact" role="status">
+          {t("pos.serialOfflineCart")}
+        </div>
+      )}
       <div className="cart-items">
         {!cart.length ? (
           <div className="empty">
@@ -918,10 +1051,12 @@ export function CashierPage() {
                   <button
                     aria-label={t("pos.decrease", { name: l.product.name })}
                     onClick={() =>
-                      quantity(
-                        l.product.public_id,
-                        l.product.type === "weighted" ? "-0.100" : "-1.000",
-                      )
+                      isSerialized(l.product)
+                        ? applySerials(l.product, (l.serials ?? []).slice(0, -1))
+                        : quantity(
+                            l.product.public_id,
+                            l.product.type === "weighted" ? "-0.100" : "-1.000",
+                          )
                     }
                   >
                     <Minus size={14} />
@@ -933,8 +1068,10 @@ export function CashierPage() {
                     dir="ltr"
                     inputMode="decimal"
                     value={l.quantity}
+                    readOnly={isSerialized(l.product)}
                     onChange={(e) => {
                       const value = e.target.value;
+                      if (isSerialized(l.product)) return;
                       if (/^\d*(\.\d{0,3})?$/.test(value))
                         setCart((items) =>
                           items.map((item) =>
@@ -961,10 +1098,12 @@ export function CashierPage() {
                   <button
                     aria-label={t("pos.increase", { name: l.product.name })}
                     onClick={() =>
-                      quantity(
-                        l.product.public_id,
-                        l.product.type === "weighted" ? "0.100" : "1.000",
-                      )
+                      isSerialized(l.product)
+                        ? add(l.product, "1.000", false)
+                        : quantity(
+                            l.product.public_id,
+                            l.product.type === "weighted" ? "0.100" : "1.000",
+                          )
                     }
                   >
                     <Plus size={14} />
@@ -974,6 +1113,16 @@ export function CashierPage() {
                   <bdi>{totals.value?.rows[i].total ?? "—"}</bdi>
                 </strong>
               </div>
+              <CartLineSerials
+                line={l}
+                onEdit={() => add(l.product, "1.000", false)}
+                onRemove={(serial) =>
+                  applySerials(
+                    l.product,
+                    (l.serials ?? []).filter((v) => v !== serial),
+                  )
+                }
+              />
               {o.permissions.includes("sales.discount") && (
                 <label className="line-discount">
                   {t("pos.discount")}
@@ -1247,6 +1396,15 @@ export function CashierPage() {
                         : t("pos.nonStock")}
                     </small>
                     <ExpiryBadge alert={expiry.byProduct.get(p.public_id)} />
+                    {isSerialized(p) && (
+                      <span className={`serial-badge ${online ? "" : "offline"}`}>
+                        {!online
+                          ? t("pos.serialNeedsInternet")
+                          : p.serial_tracking === "imei"
+                            ? t("serial.badgeImei")
+                            : t("serial.badgeSerial")}
+                      </span>
+                    )}
                   </button>
                   <button
                     className={`favorite-button ${favoriteIds.includes(p.public_id) ? "selected" : ""}`}
@@ -1329,6 +1487,20 @@ export function CashierPage() {
       >
         {cartView}
       </Modal>
+      <SerialPicker
+        product={serialFor}
+        warehouse={o.warehouse}
+        online={online}
+        initial={
+          cart.find((l) => l.product.public_id === serialFor?.public_id)
+            ?.serials ?? []
+        }
+        onConfirm={applySerials}
+        onClose={() => {
+          setSerialFor(null);
+          focusSearch();
+        }}
+      />
       <Modal
         open={dialog === "payment"}
         onOpenChange={(v) => {
@@ -2170,6 +2342,7 @@ function HeldCarts({
                   10,
                   t("pos.discountFor", { name: l.product.name }),
                 ),
+                ...(l.serials?.length ? { serials: l.serials } : {}),
               })),
               customer: customer?.public_id ?? null,
               cart_discount: wireDecimal(

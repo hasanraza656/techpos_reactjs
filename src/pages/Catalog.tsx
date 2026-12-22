@@ -12,8 +12,8 @@ import {
 } from "lucide-react";
 import { useOperations } from "../hooks/useOperations";
 import { useWorkspace } from "../App";
-import { ops, query } from "../lib/operations";
-import type { Product, Page } from "../lib/operations";
+import { isSerialized, ops, query } from "../lib/operations";
+import type { Product, Page, SerialTracking } from "../lib/operations";
 import { api, errorText, json, useClient } from "../lib/api";
 import { scaled } from "../lib/decimal";
 import { ErrorBox, Loading, Modal, PageTitle } from "../components/ui";
@@ -22,6 +22,8 @@ import { ProductImage } from "../components/ProductImage";
 import { MediaPicker } from "../components/MediaPicker";
 import { CatalogTransfer } from "../components/CatalogTransfer";
 import { useI18n } from "../i18n/core";
+import { SerialChooser, SerialEntry } from "../components/SerialInput";
+import { serialEntryError } from "../lib/serials";
 type ProductForm = {
   name: string;
   sku: string;
@@ -42,6 +44,11 @@ type ProductForm = {
   /** Scale PLU for weighted products ("" = none / assign when labels are printed). */
   plu: string;
   track_expiry: boolean;
+  /** IMEI / serial tracking; whole-unit inventory products only. */
+  serial_tracking: SerialTracking;
+  /** Months as typed ("" = no warranty). */
+  warranty_months: string;
+  warranty_note: string;
   version?: number;
 };
 const blank: ProductForm = {
@@ -63,8 +70,12 @@ const blank: ProductForm = {
   barcodes_text: "",
   plu: "",
   track_expiry: false,
+  serial_tracking: "none",
+  warranty_months: "",
+  warranty_note: "",
 };
 export function CatalogPage() {
+  const { t } = useI18n();
   const o = useOperations();
   const client = useQueryClient();
   const notify = useClient((s) => s.notify);
@@ -263,6 +274,13 @@ export function CatalogPage() {
                         <p className="eyebrow">{p.category_name ?? p.type}</p>
                         <h3>{p.name}</h3>
                         <span className="catalog-sku">{p.sku}</span>
+                        {isSerialized(p) && (
+                          <span className="serial-badge">
+                            {p.serial_tracking === "imei"
+                              ? t("serial.badgeImei")
+                              : t("serial.badgeSerial")}
+                          </span>
+                        )}
                         <div className="row between">
                           <strong className="catalog-card-price">
                             {o.business.tenant.currency}{" "}
@@ -527,8 +545,14 @@ function ProductEditor({
     queryKey: ["product-detail", id],
     queryFn: async () => {
       const p = await ops<
-        Omit<ProductForm, "plu"> & {
+        Omit<
+          ProductForm,
+          "plu" | "serial_tracking" | "warranty_months" | "warranty_note"
+        > & {
           plu?: number | null;
+          serial_tracking?: SerialTracking | null;
+          warranty_months?: number | null;
+          warranty_note?: string | null;
           image: import("../components/ProductImage").MediaImage | null;
           barcodes: { barcode: string; quantity: string }[];
           price_history: {
@@ -545,6 +569,10 @@ function ProductEditor({
         barcodes_text: p.barcodes.map((b) => b.barcode).join("\n"),
         plu: p.plu ? String(p.plu) : "",
         track_expiry: !!p.track_expiry,
+        serial_tracking: p.serial_tracking ?? "none",
+        warranty_months:
+          p.warranty_months == null ? "" : String(p.warranty_months),
+        warranty_note: p.warranty_note ?? "",
       });
       setLoaded(true);
       return p;
@@ -560,6 +588,12 @@ function ProductEditor({
     mutationFn: async (v: ProductForm) => {
       const { barcodes_text, plu, ...rest } = v;
       const pluText = plu.trim();
+      const monthsText = v.warranty_months.trim();
+      if (
+        monthsText &&
+        (!/^\d{1,3}$/.test(monthsText) || Number(monthsText) > 120)
+      )
+        throw new Error(t("product.warrantyInvalid"));
       if (
         v.type === "weighted" &&
         pluText &&
@@ -575,6 +609,9 @@ function ProductEditor({
           wholesale_price: v.wholesale_price || null,
           plu: v.type === "weighted" && pluText ? Number(pluText) : null,
           track_expiry: v.type !== "service" && v.track_expiry,
+          serial_tracking: v.type === "standard" ? v.serial_tracking : "none",
+          warranty_months: monthsText ? Number(monthsText) : null,
+          warranty_note: v.warranty_note.trim() || null,
           barcodes: barcodes_text
             .split(/[\n,]+/)
             .map((b) => b.trim())
@@ -766,6 +803,34 @@ function ProductEditor({
             <small className="muted">{t("product.pluHint")}</small>
           </label>
         )}
+        {type === "standard" && (
+          <label>
+            {t("product.serialTracking")}
+            <select {...form.register("serial_tracking")}>
+              <option value="none">{t("product.serialNone")}</option>
+              <option value="serial">{t("product.serialSerial")}</option>
+              <option value="imei">{t("product.serialImei")}</option>
+            </select>
+            <small className="muted">{t("product.serialHint")}</small>
+          </label>
+        )}
+        <label>
+          {t("product.warrantyMonths")}
+          <input
+            inputMode="numeric"
+            maxLength={3}
+            {...form.register("warranty_months")}
+          />
+        </label>
+        <label>
+          {t("product.warrantyNote")}
+          <input
+            maxLength={120}
+            dir="auto"
+            placeholder={t("product.warrantyNotePlaceholder")}
+            {...form.register("warranty_note")}
+          />
+        </label>
       </div>
       <label>
         Barcodes (one per line)
@@ -834,27 +899,52 @@ export function AdjustmentForm({
   const [reason, setReason] = useState(initial?.reason ?? "");
   const [expiryDate, setExpiryDate] = useState("");
   const [key] = useState(crypto.randomUUID());
+  // IMEI / serial products: the units are named; their count is the quantity.
+  const serialized = isSerialized(product);
+  const [serials, setSerials] = useState<string[]>([]);
+  const [direction, setDirection] = useState<"add" | "remove">("add");
   const removing = type === "damage" || type === "expiry";
+  const serialRemove =
+    serialized && (removing || (type === "adjustment" && direction === "remove"));
   // An expiry date is recorded only when stock is added (the server rejects it otherwise).
-  const adding = !removing && !quantity.trim().startsWith("-");
+  const adding = serialized
+    ? !serialRemove
+    : !removing && !quantity.trim().startsWith("-");
   const save = useMutation({
-    mutationFn: () =>
-      ops(
+    mutationFn: () => {
+      if (serialized) {
+        if (!serials.length) throw new Error(t("adjust.serialNeeded"));
+        if (!serialRemove) {
+          const problem = serialEntryError(
+            t,
+            product.serial_tracking,
+            serials,
+            product.name,
+          );
+          if (problem) throw new Error(problem);
+        }
+      }
+      const amount = serialized
+        ? (serialRemove ? "-" : "") + serials.length
+        : removing && !quantity.startsWith("-")
+          ? "-" + quantity
+          : quantity;
+      return ops(
         "inventory/adjustments",
         json("POST", {
           branch,
           warehouse,
           product: product.public_id,
           type,
-          quantity: removing && !quantity.startsWith("-")
-            ? "-" + quantity
-            : quantity,
+          quantity: amount,
           unit_cost: cost || null,
           reason,
           ...(adding && expiryDate ? { expiry_date: expiryDate } : {}),
+          ...(serialized ? { serials } : {}),
           idempotency_key: key,
         }),
-      ),
+      );
+    },
     onSuccess: onSaved,
   });
   return (
@@ -870,22 +960,70 @@ export function AdjustmentForm({
       </p>
       <label>
         Movement type
-        <select value={type} onChange={(e) => setType(e.target.value)}>
+        <select
+          value={type}
+          onChange={(e) => {
+            setType(e.target.value);
+            setSerials([]);
+          }}
+        >
           <option value="opening_stock">Opening stock / counted receipt</option>
           <option value="adjustment">Adjustment (signed quantity)</option>
           <option value="damage">Damage (remove stock)</option>
           <option value="expiry">Expiry (remove stock)</option>
         </select>
       </label>
-      <label>
-        Quantity
-        <input
-          required
-          inputMode="decimal"
-          value={quantity}
-          onChange={(e) => setQuantity(e.target.value)}
-        />
-      </label>
+      {serialized && type === "adjustment" && (
+        <label>
+          {t("adjust.serialDirection")}
+          <select
+            value={direction}
+            onChange={(e) => {
+              setDirection(e.target.value as "add" | "remove");
+              setSerials([]);
+            }}
+          >
+            <option value="add">{t("adjust.serialAdd")}</option>
+            <option value="remove">{t("adjust.serialRemove")}</option>
+          </select>
+        </label>
+      )}
+      {serialized ? (
+        <>
+          <p className="muted">
+            {t("adjust.serialQuantity", {
+              count: (serialRemove ? "-" : "") + serials.length,
+            })}
+          </p>
+          {serialRemove ? (
+            <>
+              <small className="muted">{t("adjust.serialRemoveHint")}</small>
+              <SerialChooser
+                warehouse={warehouse}
+                product={product}
+                value={serials}
+                onChange={setSerials}
+              />
+            </>
+          ) : (
+            <SerialEntry
+              mode={product.serial_tracking}
+              value={serials}
+              onChange={setSerials}
+            />
+          )}
+        </>
+      ) : (
+        <label>
+          Quantity
+          <input
+            required
+            inputMode="decimal"
+            value={quantity}
+            onChange={(e) => setQuantity(e.target.value)}
+          />
+        </label>
+      )}
       <label>
         Actual unit cost (required for additions)
         <input

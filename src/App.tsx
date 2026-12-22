@@ -56,6 +56,7 @@ import {
   ClipboardCheck,
   Tags,
   CalendarClock,
+  ScanSearch,
 } from "lucide-react";
 const IntelligencePage = lazy(() =>
   import("./pages/Intelligence").then((m) => ({ default: m.IntelligencePage })),
@@ -89,6 +90,11 @@ const StockCountsPage = lazy(() =>
 const BarcodeLabelsPage = lazy(() =>
   import("./pages/BarcodeLabels").then((m) => ({
     default: m.BarcodeLabelsPage,
+  })),
+);
+const SerialLookupPage = lazy(() =>
+  import("./pages/SerialLookup").then((m) => ({
+    default: m.SerialLookupPage,
   })),
 );
 const ExpiryPage = lazy(() =>
@@ -220,6 +226,12 @@ const nav: {
     anyOf: ["purchases.create", "purchases.receive"],
   },
   { to: "/sales", name: "nav.sales", icon: ReceiptText },
+  {
+    to: "/serial-lookup",
+    name: "nav.serialLookup",
+    icon: ScanSearch,
+    anyOf: ["sales.view", "inventory.view"],
+  },
   { to: "/reports", name: "nav.reports", icon: ChartColumn },
   { to: "/intelligence", name: "nav.intelligence", icon: Lightbulb },
   { to: "/sync", name: "nav.sync", icon: RefreshCw },
@@ -922,6 +934,7 @@ export default function App() {
               <Route path="suppliers" element={<SuppliersPage />} />
               <Route path="purchasing" element={<PurchasingPage />} />
               <Route path="sales" element={<SalesPage />} />
+              <Route path="serial-lookup" element={<SerialLookupPage />} />
               <Route path="reports" element={<ReportsPage />} />
               <Route path="intelligence" element={<IntelligencePage />} />
               <Route path="sync" element={<SyncPage />} />

@@ -4505,3 +4505,298 @@ th.num {
 .expiry-card.expiring .row svg {
   color: var(--warn);
 }
+
+/* ── IMEI / serial numbers and warranty (2C-1) ── */
+.serial-badge {
+  display: inline-block;
+  margin-top: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.5;
+  background: var(--soft);
+  color: var(--green);
+}
+.serial-badge.offline {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+.cashier-compact .serial-badge {
+  grid-column: 1 / -1;
+  justify-self: start;
+  margin-top: 2px;
+}
+.serial-entry {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0 14px;
+}
+.serial-entry-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.serial-entry-head label {
+  margin: 0;
+  font-weight: 650;
+}
+.serial-entry-input {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.serial-entry-input input {
+  flex: 1;
+  margin: 0;
+  font-family: var(--mono);
+}
+.serial-count {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 12.5px;
+  font-weight: 650;
+  white-space: nowrap;
+  background: var(--surface-2);
+  color: var(--muted);
+  border: 1px solid var(--line);
+}
+.serial-count.done {
+  background: var(--soft);
+  color: var(--green);
+  border-color: transparent;
+}
+.serial-count.over {
+  background: var(--warn-bg);
+  color: var(--warn);
+  border-color: transparent;
+}
+.serial-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.serial-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding-block: 3px;
+  padding-inline: 9px 4px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-2);
+  font: 12.5px var(--mono);
+  color: var(--text);
+}
+.serial-chip.invalid {
+  border-color: var(--danger-line);
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+.serial-chip button {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.serial-chip button:hover {
+  background: var(--line);
+}
+.serial-issues {
+  margin: 0;
+  padding-inline-start: 18px;
+  color: var(--danger);
+  font-size: 13px;
+}
+.serial-chooser {
+  display: grid;
+  gap: 8px;
+}
+.serial-chooser input {
+  font-family: var(--mono);
+}
+.serial-chooser-head {
+  margin-top: 4px;
+}
+.serial-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 300px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}
+.serial-list li + li {
+  border-top: 1px solid var(--line);
+}
+.serial-option {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin: 0;
+  padding: 10px 12px;
+  min-height: 44px;
+}
+.serial-option small {
+  margin-inline-start: auto;
+}
+.serial-text {
+  font-family: var(--mono);
+  font-weight: 650;
+  letter-spacing: 0.02em;
+}
+.serial-warranty {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--green);
+  font-weight: 600;
+}
+.serial-picker .serial-warranty {
+  margin-bottom: 10px;
+}
+.cart-line-serials {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+}
+.serial-chips-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.serial-chips-row .serial-chips {
+  flex: 1;
+}
+.cart-line .serial-warranty {
+  color: var(--green);
+  font-size: 12.5px;
+}
+.lines-table tr.has-serials td {
+  border-bottom: 0;
+}
+.lines-table tr.serial-row td {
+  padding-top: 0;
+}
+.serial-qty {
+  display: inline-block;
+  min-width: 48px;
+  font-weight: 700;
+  font-family: var(--mono);
+}
+.serial-return {
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  padding: 10px 14px 14px;
+  margin: 0 0 10px;
+}
+.serial-return legend {
+  font-weight: 650;
+  padding-inline: 4px;
+}
+.serial-return .serial-list {
+  margin-top: 8px;
+}
+.serial-count-note {
+  display: block;
+  color: var(--warn) !important;
+  font-weight: 600;
+}
+.serial-blocked p {
+  margin: 6px 0 0;
+}
+.serial-blocked a {
+  display: inline-block;
+  margin-top: 8px;
+  font-weight: 650;
+  color: inherit;
+}
+.serial-lookup-form {
+  max-width: 640px;
+  margin-bottom: 20px;
+}
+.serial-lookup-input {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.serial-lookup-input > svg {
+  color: var(--muted);
+  flex-shrink: 0;
+}
+.serial-lookup-input input {
+  flex: 1;
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 16px;
+}
+.serial-results {
+  display: grid;
+  gap: 16px;
+}
+.serial-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+}
+.serial-card-head h2 {
+  font-size: 18px;
+  margin: 0;
+}
+.serial-big {
+  margin: 8px 0 0;
+  font: 700 20px var(--mono);
+  letter-spacing: 0.03em;
+}
+.serial-card-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+}
+.serial-card-badges .po-status {
+  gap: 4px;
+}
+.serial-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 12px 20px;
+  margin: 16px 0;
+}
+.serial-facts dt {
+  font-size: 12.5px;
+  color: var(--muted);
+  font-weight: 600;
+}
+.serial-facts dd {
+  margin: 2px 0 0;
+  font-weight: 600;
+}
+.serial-facts dd small {
+  display: block;
+  color: var(--muted);
+  font-weight: 500;
+}
+.grn-serials {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.receipt-serials,
+.receipt-warranty {
+  display: block;
+}
