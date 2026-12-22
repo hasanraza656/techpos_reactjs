@@ -2743,6 +2743,10 @@ tbody tr:hover {
   .page-title .button {
     width: 100%;
   }
+  .page-title > .row {
+    flex-wrap: wrap;
+    width: 100%;
+  }
   .cashier > .mobile-cart-summary {
     inset-inline-start: 16px;
     inset-inline-end: 16px;
