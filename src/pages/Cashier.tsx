@@ -1690,6 +1690,8 @@ export function CashierPage() {
       </div>
     </>
   );
+  // With returned items in the cart the mobile bar shows what actually changes hands.
+  const barNet = exchange ? exchangeNet(exchange, totals.value?.total ?? "0.00") : null;
   return (
     <div className={`cashier ${compact ? "cashier-compact" : ""}`}>
       <header className="cashier-toolbar">
@@ -1999,9 +2001,24 @@ export function CashierPage() {
         {t(cart.length === 1 ? "pos.items.one" : "pos.items.other", {
           count: cart.length,
         })}
-        <bdi>
-          {o.business.tenant.currency} {totals.value?.total ?? "0.00"}
-        </bdi>
+        {barNet ? (
+          <span className="mobile-cart-net">
+            <small>
+              {barNet.direction === "pay"
+                ? t("exchange.toPay")
+                : barNet.direction === "refund"
+                  ? t("exchange.toRefund")
+                  : t("exchange.even")}
+            </small>
+            <bdi>
+              {o.business.tenant.currency} {barNet.amount}
+            </bdi>
+          </span>
+        ) : (
+          <bdi>
+            {o.business.tenant.currency} {totals.value?.total ?? "0.00"}
+          </bdi>
+        )}
       </button>
       <Modal
         open={mobileCart}

@@ -2314,6 +2314,16 @@ tbody tr:hover {
 .mobile-cart-summary {
   display: none;
 }
+.mobile-cart-net {
+  display: grid;
+  justify-items: end;
+  line-height: 1.2;
+}
+.mobile-cart-net small {
+  font-size: 12px;
+  font-weight: 600;
+  opacity: 0.85;
+}
 .cashier-compact .pos-product-grid {
   grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
 }

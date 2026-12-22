@@ -655,3 +655,43 @@ test("exchange receipt in Urdu, and the summary shows refunds by method", async 
   await expect(page.getByText("Exchange credit used")).toBeVisible();
   await expect(page.getByText("Exchanges", { exact: true })).toBeVisible();
 });
+
+test.describe("phone-sized screen", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+  test("exchange through the cart sheet; the bar shows the net to pay", async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    const state = mockApi(page);
+    await openCashier(page);
+    const bar = page.locator(".mobile-cart-summary");
+    const sheet = page.getByRole("dialog", { name: /^Current sale/ });
+    await bar.click();
+    await sheet.getByRole("button", { name: "Exchange / Return" }).click();
+    await expect(sheet).toBeHidden();
+    const find = page.getByRole("dialog", { name: "Exchange / Return" });
+    const search = find.getByRole("textbox", { name: "Receipt no. or IMEI / serial" });
+    await search.fill("TP-261222-0101");
+    await search.press("Enter");
+    await find.getByLabel("Return quantity for Test Charger 20W").fill("1");
+    await find.getByRole("button", { name: /Add to cart as credit/ }).click();
+    await expect(find).toBeHidden();
+    await expect(bar).toContainText("Refund to customer");
+    await expect(bar).toContainText("PKR 900.00");
+    await page.getByRole("button", { name: /Test Earbuds/ }).first().click();
+    await expect(bar).toContainText("Customer pays");
+    await expect(bar).toContainText("PKR 600.00");
+    await bar.click();
+    await expect(sheet.locator(".exchange-credit")).toContainText("Test Charger 20W");
+    await sheet.getByRole("button", { name: /Settle exchange/ }).click();
+    const pay = page.getByRole("dialog", { name: "Settle exchange" });
+    await pay.getByLabel("Amount received 1").fill("1000");
+    await pay.getByRole("button", { name: "Complete sale" }).click();
+    const done = page.getByRole("dialog", { name: "Exchange completed" });
+    await expect(done.locator(".receipt")).toContainText("Change: 400.00");
+    expect(state.exchanges).toHaveLength(1);
+    await done.getByRole("button", { name: "Next customer" }).click();
+    await expect(bar).not.toContainText("Customer pays");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
+    expect(errors).toEqual([]);
+  });
+});

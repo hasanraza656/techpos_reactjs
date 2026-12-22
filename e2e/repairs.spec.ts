@@ -691,3 +691,38 @@ test("repair delivery is online only: offline disables payment with the reason",
   await expect(cart.locator(".repair-link")).toHaveCount(0);
   await expect(page).not.toHaveURL(/repair=/);
 });
+
+test.describe("phone-sized screen", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+  test("Repairs sits in the menu; collect payment works through the cart sheet", async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    const state = mockApi(page);
+    await page.goto("/repairs");
+    await page.getByRole("button", { name: "Open navigation" }).click();
+    await expect(page.getByRole("link", { name: "Repairs" }).first()).toBeVisible();
+    await page.keyboard.press("Escape");
+    await page.goto(`/repairs/${READY}`);
+    await page
+      .getByRole("dialog", { name: "Repair ticket R-000002" })
+      .getByRole("button", { name: "Collect payment & deliver" })
+      .click();
+    await page.getByRole("button", { name: "Skip walkthrough" }).click();
+    await page.getByRole("button", { name: /Repair service/ }).first().click();
+    await page.getByRole("button", { name: /Test Screen A15/ }).first().click();
+    await page.locator(".mobile-cart-summary").click();
+    const sheet = page.getByRole("dialog", { name: /^Current sale/ });
+    await expect(sheet.locator(".repair-link")).toContainText("Repair R-000002");
+    await sheet.getByLabel("Price for Repair service").fill("1500");
+    await expect(sheet.locator(".cart-total")).toContainText("3500.00");
+    await sheet.getByRole("button", { name: /Take payment/ }).click();
+    const pay = page.getByRole("dialog", { name: "Take payment" });
+    await pay.getByLabel("Amount received 1").fill("3500");
+    await pay.getByRole("button", { name: "Complete sale" }).click();
+    const done = page.getByRole("dialog", { name: "Sale completed" });
+    await expect(done.locator(".receipt")).toContainText("Repair: R-000002");
+    expect(state.sales).toHaveLength(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
+    expect(errors).toEqual([]);
+  });
+});
