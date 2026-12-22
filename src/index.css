@@ -3872,3 +3872,328 @@ th.num {
 .receipt-preview-paper-sheet .receipt td:first-child {
   overflow-wrap: break-word;
 }
+
+/* ───────────── Stock count ───────────── */
+.count-header {
+  padding: 20px 24px;
+}
+.count-header .po-header {
+  margin-bottom: 0;
+}
+.count-header .alert {
+  margin-bottom: 0;
+}
+.count-banner-done {
+  background: var(--soft);
+  color: var(--green);
+  border-color: transparent;
+}
+/* The scan box stays under the top bar while staff scroll the sheet on a phone. */
+.count-scan {
+  position: sticky;
+  top: var(--topbar-h);
+  z-index: 20;
+  margin: 16px 0;
+  padding: 14px 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-sm);
+}
+.count-progress .checklist-progress {
+  margin: 8px 0 12px;
+}
+.count-progress strong {
+  font-size: 14.5px;
+}
+.count-scan-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.count-scan-row .input-icon {
+  flex: 1 1 auto;
+}
+.count-scan-row .button {
+  flex-shrink: 0;
+}
+.count-scan-status {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  min-height: 20px;
+  margin-top: 8px;
+  font-size: 13.5px;
+}
+.count-save-status {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.count-saved {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--green);
+}
+.count-last {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  background: var(--soft);
+}
+.count-last-name {
+  min-width: 0;
+  flex: 1 1 180px;
+}
+.count-last-name strong,
+.count-last-name small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.count-last-name small {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.count-last-qty {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.count-last-qty .cell-input {
+  width: 110px;
+  min-height: 44px;
+  margin: 0;
+  text-align: right;
+  font-size: 17px;
+  font-weight: 650;
+}
+.count-last-error {
+  flex-basis: 100%;
+}
+.count-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-top: 8px;
+}
+.count-toolbar .count-tabs {
+  margin-bottom: 12px;
+  flex: 1 1 auto;
+}
+.count-toolbar-actions {
+  margin-bottom: 12px;
+}
+.count-category {
+  margin: 0 0 12px;
+  min-width: 180px;
+}
+.count-category select,
+.count-category input {
+  min-height: 40px;
+  padding: 8px 12px;
+}
+.count-lines {
+  padding: 8px 16px 20px;
+}
+.count-table td {
+  vertical-align: top;
+}
+.count-table .cell-input {
+  width: 100px;
+  min-height: 40px;
+  padding: 8px 10px;
+  margin: 0;
+  font-size: 14.5px;
+  text-align: right;
+}
+.count-table .cell-input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+.count-table .count-note {
+  width: 150px;
+  text-align: left;
+}
+.count-table small.danger-text {
+  white-space: normal;
+  max-width: 180px;
+}
+.count-table .text-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.count-table .wrap-text {
+  white-space: normal;
+}
+.count-name {
+  font-weight: 600;
+}
+.count-row-flash,
+.count-row-flash:hover {
+  background: var(--soft);
+  transition: background 0.2s;
+}
+.count-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.count-summary .stat {
+  padding: 14px 16px;
+}
+.count-review-lines {
+  max-height: 45vh;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}
+.count-scope {
+  border: 0;
+  padding: 0;
+  margin: 18px 0 0;
+  min-width: 0;
+}
+.count-scope legend {
+  font-size: 14px;
+  font-weight: 600;
+  padding: 0;
+}
+.count-scope .check-label {
+  align-items: flex-start;
+  margin: 10px 0;
+}
+.count-chips {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0;
+  margin: 10px 0 0;
+  max-height: 180px;
+  overflow: auto;
+}
+.count-chips li {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 2px 2px 11px;
+  border-radius: 999px;
+  background: var(--soft);
+  color: var(--green);
+  font-size: 13px;
+  font-weight: 600;
+  max-width: 100%;
+}
+.count-chips li span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.count-chips .icon-button {
+  width: 28px;
+  height: 28px;
+  min-height: 28px;
+}
+/* Print documents are rendered off-screen and copied into the print frame. */
+.print-staging {
+  display: none;
+}
+/* Phones: each line becomes a card with big inputs. */
+@media (max-width: 700px) {
+  .count-scan {
+    top: var(--topbar-h);
+    margin: 12px -4px;
+    padding: 10px 12px;
+    border-radius: var(--r-md);
+  }
+  .count-scan .count-progress .checklist-progress {
+    margin: 6px 0 8px;
+  }
+  .count-lines {
+    padding: 4px 14px 16px;
+  }
+  .count-table thead {
+    display: none;
+  }
+  .count-table,
+  .count-table tbody {
+    display: block;
+  }
+  .count-table tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 12px;
+    padding: 14px 0;
+    border-top: 1px solid var(--line);
+  }
+  .count-table tbody tr:first-child {
+    border-top: 0;
+  }
+  .count-table td {
+    display: block;
+    border: 0;
+    padding: 0;
+    white-space: normal;
+    text-align: left;
+  }
+  .khata-table.count-table .num {
+    text-align: left;
+  }
+  .count-table td[data-label]:not([data-label="Product"])::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 3px;
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .count-table td[data-label="Product"],
+  .count-table td.count-actions {
+    grid-column: 1 / -1;
+  }
+  .count-table td.count-actions:empty {
+    display: none;
+  }
+  .count-table .cell-input,
+  .count-table .count-note {
+    width: 100%;
+    min-height: 46px;
+    font-size: 16px;
+  }
+  .count-table tbody tr:hover {
+    background: none;
+  }
+  .count-table tbody tr.count-row-flash {
+    background: var(--soft);
+  }
+  .count-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .count-toolbar-actions .count-category {
+    flex: 1;
+  }
+  .count-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .count-last-qty {
+    flex: 1 1 100%;
+    justify-content: flex-end;
+  }
+  .count-last-qty .cell-input {
+    flex: 1;
+  }
+}

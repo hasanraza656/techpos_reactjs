@@ -52,6 +52,7 @@ import {
   Lightbulb,
   Truck,
   PackagePlus,
+  ClipboardCheck,
 } from "lucide-react";
 const IntelligencePage = lazy(() =>
   import("./pages/Intelligence").then((m) => ({ default: m.IntelligencePage })),
@@ -78,6 +79,9 @@ const InventoryPage = lazy(() =>
 );
 const CustomersPage = lazy(() =>
   import("./pages/Operations").then((m) => ({ default: m.CustomersPage })),
+);
+const StockCountsPage = lazy(() =>
+  import("./pages/StockCounts").then((m) => ({ default: m.StockCountsPage })),
 );
 const SuppliersPage = lazy(() =>
   import("./pages/Suppliers").then((m) => ({ default: m.SuppliersPage })),
@@ -157,13 +161,20 @@ const nav: {
   name: string;
   icon: typeof LayoutDashboard;
   permission?: string;
-  module?: "suppliers" | "purchases";
+  module?: "suppliers" | "purchases" | "inventory";
   anyOf?: readonly string[];
 }[] = [
   { to: "/", name: "Overview", icon: LayoutDashboard },
   { to: "/pos", name: "Cashier", icon: ScanBarcode },
   { to: "/catalog", name: "Product catalog", icon: Package },
   { to: "/inventory", name: "Stock movements", icon: ClipboardList },
+  {
+    to: "/stock-counts",
+    name: "Stock count",
+    icon: ClipboardCheck,
+    module: "inventory",
+    anyOf: ["inventory.count", "inventory.adjust"],
+  },
   { to: "/customers", name: "Customers", icon: Users },
   {
     to: "/suppliers",
@@ -328,10 +339,13 @@ function Shell() {
       setLogoutError(e);
     }
   }
-  // Add-on pages (suppliers/purchasing) show only once the bootstrap confirms the module;
-  // the query is shared with every page that uses useOperations().
+  // Add-on pages (suppliers/purchasing/stock count) show only once the bootstrap confirms
+  // the module; the query is shared with every page that uses useOperations().
   const setup = ops.data;
-  const moduleVisible = (module: "suppliers" | "purchases", anyOf: readonly string[]) =>
+  const moduleVisible = (
+    module: "suppliers" | "purchases" | "inventory",
+    anyOf: readonly string[],
+  ) =>
     !!setup?.modules[module] &&
     (module !== "purchases" || !!setup.modules.suppliers) &&
     anyOf.some(
@@ -833,6 +847,8 @@ export default function App() {
               <Route path="catalog" element={<CatalogPage />} />
               <Route path="settings" element={<SettingsPage />} />
               <Route path="inventory" element={<InventoryPage />} />
+              <Route path="stock-counts" element={<StockCountsPage />} />
+              <Route path="stock-counts/:id" element={<StockCountsPage />} />
               <Route path="customers" element={<CustomersPage />} />
               <Route path="suppliers" element={<SuppliersPage />} />
               <Route path="purchasing" element={<PurchasingPage />} />
