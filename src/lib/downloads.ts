@@ -7,22 +7,34 @@ export function saveBlob(blob: Blob, filename: string) {
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-export async function downloadApi(path: string, filename: string) {
+/**
+ * GET a non-JSON API document (CSV export, printable HTML) as a Blob. Sends the tenant
+ * header and session cookies like `api()`, which a plain `<a href>` cannot. A JSON error
+ * body becomes an ApiError.
+ */
+export async function apiBlob(path: string, accept: string): Promise<Blob> {
   const tenant = useClient.getState().tenant;
   await csrf();
   const response = await fetch(`/api/v1/${path}`, {
     credentials: "include",
-    headers: { Accept: "text/csv, application/json", "X-Tenant-ID": tenant },
+    headers: {
+      Accept: `${accept}, application/json`,
+      "X-Tenant-ID": tenant,
+      "X-Requested-With": "XMLHttpRequest",
+    },
   });
   if (!response.ok) {
     const error = await response
       .json()
-      .catch(() => ({ message: "The export could not be prepared." }));
+      .catch(() => ({ message: "The document could not be prepared." }));
     throw new ApiError(
-      error.message ?? "Export failed.",
+      error.message ?? "Request failed.",
       response.status,
       error.errors ?? {},
     );
   }
-  saveBlob(await response.blob(), filename);
+  return response.blob();
+}
+export async function downloadApi(path: string, filename: string) {
+  saveBlob(await apiBlob(path, "text/csv"), filename);
 }

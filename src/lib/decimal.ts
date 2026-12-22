@@ -33,6 +33,8 @@ export function cartTotals(
   lines: {
     quantity: string;
     discount: string;
+    /** Counter price of a service line; absent = catalog price for the tier. */
+    price?: string;
     product: {
       selling_price: string;
       wholesale_price: string | null;
@@ -47,7 +49,7 @@ export function cartTotals(
     throw new Error("Quantity must be greater than zero.");
   const subs = lines.map((l) =>
     roundRatio(
-      scaled(l.quantity, 3) * scaled(linePrice(l.product, tier)),
+      scaled(l.quantity, 3) * scaled(l.price ?? linePrice(l.product, tier)),
       1000n,
     ),
   );

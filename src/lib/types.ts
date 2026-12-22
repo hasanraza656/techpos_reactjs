@@ -36,7 +36,13 @@ export type Business = {
   permissions: string[];
   plan: Plan;
   subscription: { ends_at: string | null; status: string };
-  branches: { public_id: string; name: string; address: string | null }[];
+  branches: {
+    public_id: string;
+    name: string;
+    address: string | null;
+    /** Absent on servers that predate branch phones. */
+    phone?: string | null;
+  }[];
   onboarding: {
     step: number;
     completed_at: string | null;

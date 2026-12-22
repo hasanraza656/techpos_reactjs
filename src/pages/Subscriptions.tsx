@@ -16,6 +16,7 @@ import { api, json, useClient } from "../lib/api";
 import type { Catalog, Payment, Plan, Me } from "../lib/types";
 import { useWorkspace } from "../App";
 import { ErrorBox, Loading, Modal, PageTitle } from "../components/ui";
+import { InvoicesPanel } from "../components/BillingInvoices";
 export function SubscriptionPage() {
   const { business } = useWorkspace();
   const client = useQueryClient();
@@ -169,6 +170,7 @@ export function SubscriptionPage() {
           ))
         )}
       </section>
+      <InvoicesPanel />
       <Modal
         open={!!chosen}
         onOpenChange={(v) => {

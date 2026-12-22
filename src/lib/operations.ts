@@ -13,6 +13,8 @@ export type OpsBranch = {
   permissions: string[];
   /** Receipt address for this branch; null/absent → business receipt address. */
   address?: string | null;
+  /** Receipt phone for this branch; null/absent → business receipt phone. */
+  phone?: string | null;
 };
 export type PaperWidth = "58" | "80" | "a4";
 /** Resolved receipt header (server `ReceiptSettings`), as printed on documents. */
@@ -157,6 +159,11 @@ export type CartLine = {
   discount: string;
   /** Serialized products: one IMEI / serial per unit (quantity = serials.length). */
   serials?: string[];
+  /**
+   * Price typed at the counter for a non-stock service line (e.g. repair charges); sent as
+   * `price_override` (the server needs products.change_price). Absent = catalog price.
+   */
+  price?: string;
 };
 export type PaymentMethod =
   | "cash"
@@ -176,6 +183,8 @@ export type SalePayload = {
     expected_unit_price: string;
     /** Required (one per unit) for serial-tracked products; omitted otherwise. */
     serials?: string[];
+    /** Counter price of a service line (needs products.change_price). */
+    price_override?: string;
   }[];
   cart_discount: string;
   expected_total: string;
@@ -186,6 +195,8 @@ export type SalePayload = {
   }[];
   /** Over-limit credit sale approved by a `customers.credit_manage` holder (5–500 chars). */
   credit_override_reason?: string;
+  /** Repair ticket this sale delivers (online only). */
+  repair_ticket?: string;
   channel?: "online" | "offline";
   device_identifier?: string;
   cashier?: string;
@@ -259,6 +270,8 @@ export type SaleDocument = {
     /** Exchange this return was part of. */
     exchange: string | null;
   }[];
+  /** Repair ticket delivered by this sale (servers with repair tickets). */
+  repair_ticket?: { public_id: string; number: string } | null;
   /** Set when this sale is the new sale of an exchange: the returned items it replaced. */
   exchange?: {
     public_id: string;

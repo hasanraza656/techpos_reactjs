@@ -8,6 +8,7 @@ import { useWorkspace } from "../App";
 import { ErrorBox, Loading, PageTitle } from "../components/ui";
 import { ReceiptSettingsPanel } from "../components/ReceiptSettings";
 import { ExpirySettingsPanel } from "../components/ExpirySettings";
+import { BranchSettingsPanel } from "../components/BranchSettings";
 type Profile = {
   name: string;
   default_rate: string;
@@ -146,6 +147,7 @@ export function SettingsPage() {
             </form>
           )}
         </section>
+        <BranchSettingsPanel />
         {business.permissions.includes("settings.manage") && (
           <ReceiptSettingsPanel tax={profile} />
         )}

@@ -10,6 +10,7 @@ import { headerForBranch, useReceiptBranding } from "../hooks/useReceiptBranding
 import { message, receiptLanguage } from "../i18n/core";
 import type { MessageKey, ReceiptLanguage } from "../i18n/core";
 import { looksLikeImei, receiptDate } from "../lib/serials";
+import type { RepairTicket } from "../lib/repairs";
 import { decimalText } from "../lib/refunds";
 import type { RefundRow } from "../lib/refunds";
 import { formatted, scaled } from "../lib/decimal";
@@ -359,6 +360,12 @@ export const Receipt = forwardRef<
               <br />
               {t.l("receipt.cashier")}:{" "}
               <span dir="auto">{sale.cashier_name}</span>
+            </>
+          )}
+          {sale.repair_ticket && (
+            <>
+              <br />
+              {t.l("repairs.jc.repairNo")}: <V>{sale.repair_ticket.number}</V>
             </>
           )}
         </small>
@@ -729,6 +736,130 @@ export const PaymentReceipt = forwardRef<
         disclaimer="receipt.proof"
         t={t}
       />
+    </div>
+  );
+});
+/**
+ * Repair job card: two copies (customer + shop) on one print with a cut line between
+ * them, in the business receipt language and the branch receipt header.
+ */
+export const JobCard = forwardRef<
+  HTMLDivElement,
+  { ticket: RepairTicket; businessName: string; currency: string }
+>(({ ticket, businessName, currency }, ref) => {
+  const { logo } = useReceiptBranding();
+  const header: ReceiptHeader = {
+    display_name: ticket.job_card.display_name || businessName,
+    address: ticket.job_card.address ?? null,
+    phone: ticket.job_card.phone ?? null,
+    email: ticket.job_card.email ?? null,
+    tax_label: ticket.job_card.tax_label ?? "",
+    tax_number: null,
+    header_note: ticket.job_card.header_note ?? null,
+    policy: null,
+    footer_message: null,
+    show_logo: ticket.job_card.show_logo !== false,
+    show_customer: true,
+    language: ticket.job_card.language,
+  };
+  const t = receiptLabels(receiptLanguage(header.language));
+  const d = ticket.device;
+  const copy = (label: MessageKey) => (
+    <div className="jobcard-copy">
+      <ReceiptHead header={header} fallbackName={businessName} logo={logo} t={t} />
+      <div className="receipt-rule" />
+      <p className="jobcard-title">
+        {t.l("repairs.jc.title")} · {t.l(label)}
+      </p>
+      <p className="jobcard-number">
+        <V>{ticket.number}</V>
+      </p>
+      <p className="receipt-meta">
+        <small>
+          {t.l("repairs.jc.received")}: <V>{receiptTime(ticket.created_at)}</V>
+          {ticket.promised_at && (
+            <>
+              <br />
+              {t.l("repairs.jc.promised")}:{" "}
+              <V>{receiptDate(ticket.promised_at)}</V>
+            </>
+          )}
+          <br />
+          {t.l("receipt.branch")}: <span dir="auto">{ticket.branch.name}</span>
+        </small>
+      </p>
+      <div className="receipt-rule" />
+      <p>
+        {t.l("receipt.customer")}: <span dir="auto">{ticket.customer.name}</span>
+        <br />
+        {t.l("receipt.phone")}: <V>{ticket.customer.phone}</V>
+      </p>
+      <p>
+        {t.l("repairs.jc.device")}: <span dir="auto">{d.type}</span> ·{" "}
+        <span dir="auto">
+          {d.brand} {d.model}
+        </span>
+        {d.serial && (
+          <>
+            <br />
+            {t.l("repairs.jc.serial")}: <V>{d.serial}</V>
+          </>
+        )}
+        {ticket.accessories && (
+          <>
+            <br />
+            {t.l("repairs.jc.accessories")}:{" "}
+            <span dir="auto">{ticket.accessories}</span>
+          </>
+        )}
+        {ticket.condition_note && (
+          <>
+            <br />
+            {t.l("repairs.jc.condition")}:{" "}
+            <span dir="auto">{ticket.condition_note}</span>
+          </>
+        )}
+      </p>
+      <p>
+        <strong>{t.l("repairs.jc.problem")}:</strong>
+        <br />
+        <span dir="auto">{ticket.problem}</span>
+      </p>
+      {ticket.warranty.under_warranty && ticket.warranty.ends_at && (
+        <p>
+          <strong>
+            {t.l("repairs.jc.warrantyTill")}:{" "}
+            <V>{receiptDate(ticket.warranty.ends_at)}</V>
+          </strong>
+        </p>
+      )}
+      <div className="receipt-rule" />
+      <p>
+        {t.l("repairs.jc.estimate")}:{" "}
+        <V>{ticket.estimate ? `${currency} ${ticket.estimate}` : "—"}</V>
+        {ticket.deposits_total !== "0.00" && (
+          <>
+            <br />
+            {t.l("repairs.jc.advance")}:{" "}
+            <V>
+              {currency} {ticket.deposits_total}
+            </V>
+          </>
+        )}
+      </p>
+      <TextBlock text={ticket.job_card.terms_text} className="receipt-policy" small />
+      <p className="jobcard-sign">
+        <small>{t.l("repairs.jc.signature")}</small>
+      </p>
+    </div>
+  );
+  return (
+    <div className="receipt receipt-paper jobcard" ref={ref} {...paperProps(t.lang)}>
+      {copy("repairs.jc.customerCopy")}
+      <p className="jobcard-cut">
+        <small>✂ {t.l("repairs.jc.cut")}</small>
+      </p>
+      {copy("repairs.jc.shopCopy")}
     </div>
   );
 });

@@ -335,6 +335,9 @@ export function ReceiptSettingsPanel({
                     {...described("phone")}
                     {...form.register("phone")}
                   />
+                  <small className="muted receipt-field-hint">
+                    {t("branchSettings.phoneReceiptHint")}
+                  </small>
                   {fieldError(err, "phone")}
                 </label>
                 <label>

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import type { OpsSetup } from "../lib/operations";
 import { ProductImage } from "../components/ProductImage";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   ScanBarcode,
   Plus,
@@ -21,6 +21,7 @@ import {
   X,
   Wallet,
   Repeat,
+  Wrench,
 } from "lucide-react";
 import { useOperations } from "../hooks/useOperations";
 import { headerForBranch, savedPaper } from "../hooks/useReceiptBranding";
@@ -53,7 +54,8 @@ import {
   FindSaleDialog,
   ReturnDoneDialog,
 } from "../components/ExchangeReturn";
-import { json, ApiError, useClient } from "../lib/api";
+import { json, ApiError, errorText, useClient } from "../lib/api";
+import { deliverable, deviceName, getRepair, repairKeys } from "../lib/repairs";
 import { businessStore } from "../lib/offline";
 import { networkFailure, readSnapshot } from "../lib/sessionCache";
 import type { LocalReceipt } from "../lib/offline";
@@ -163,6 +165,28 @@ export function CashierPage() {
   // after a dropped connection reuses this key so the server cannot record it twice.
   const creditAttempt = useRef<{ fingerprint: string; key: string } | null>(
     null,
+  );
+  // Repair delivery: `/pos?repair=<ticket>` links this sale to a repair ticket (online only).
+  const [params, setParams] = useSearchParams();
+  const repairId = params.get("repair") ?? "";
+  const repair = useQuery({
+    queryKey: [repairKeys.ticket, tenant, repairId],
+    queryFn: ({ signal }) => getRepair(repairId, signal),
+    enabled: !!repairId && online,
+    retry: false,
+  });
+  const repairApplied = useRef("");
+  const unlinkRepair = useCallback(
+    () =>
+      setParams(
+        (current) => {
+          const next = new URLSearchParams(current);
+          next.delete("repair");
+          return next;
+        },
+        { replace: true },
+      ),
+    [setParams],
   );
   // One Enter = one add. `scanEdit` counts edits of the scan field; a submit consumes the
   // current count, so a repeated Enter/Find for the same typed text (key repeat, CR+LF
@@ -299,6 +323,31 @@ export function CashierPage() {
     user,
     ready,
   ]);
+  useEffect(() => {
+    const ticket = repair.data;
+    if (!ready || !ticket || practice || ticket.branch.public_id !== o.branch)
+      return;
+    const key = `${ticket.public_id}:${scopeKey}`;
+    const owner = ticket.customer.public_id;
+    if (repairApplied.current === key || !owner) return;
+    repairApplied.current = key;
+    const epoch = saleEpoch.current;
+    // The cart customer becomes the ticket's khata customer (its advance is store credit there).
+    (async () => {
+      for (const q of [ticket.customer.phone, ticket.customer.name]) {
+        const rows = await ops<Page<Customer>>(
+          "customers?" + query({ branch: o.branch, q }),
+        );
+        const found = rows.data.find((c) => c.public_id === owner);
+        if (found) {
+          if (epoch === saleEpoch.current) setCustomer(found);
+          return;
+        }
+      }
+    })().catch(() => {
+      // Not fatal: the cashier can choose the customer by hand.
+    });
+  }, [ready, repair.data, practice, scopeKey, o.branch]);
   const products = useQuery({
     queryKey: [
       "pos-products",
@@ -353,8 +402,11 @@ export function CashierPage() {
       ? freshCustomer.data
       : customer;
   const creditInfo = creditState(creditCustomer);
+  // Store credit (negative balance, e.g. a repair advance) can pay even when credit is off.
+  const khataUsable = creditInfo.enabled || creditInfo.balance < 0n;
+  const khataInfo = { ...creditInfo, enabled: khataUsable };
   const creditTender =
-    credit.sell && !practice && online && !!customer && creditInfo.enabled
+    credit.sell && !practice && online && !!customer && khataUsable
       ? {
           balance: formatted(creditInfo.balance),
           available: formatted(creditInfo.available),
@@ -368,7 +420,7 @@ export function CashierPage() {
         ? t("pos.creditNeedsConnection")
         : !customer
           ? t("pos.creditChooseCustomer")
-          : !creditInfo.enabled
+          : !khataUsable
             ? t("pos.creditOff")
             : "";
   // Expiry badges/toast (inventory add-on); a no-op when the module is off.
@@ -597,7 +649,31 @@ export function CashierPage() {
   }
   // Exchanges/returns need internet, a real (non-practice) sale and the Returns module.
   // modules.returns is absent on servers that predate it: treat that as allowed.
-  const exchangeBlocked = !online
+  const canPrice = o.permissions.includes("products.change_price");
+  const ticket = repair.data;
+  const repairProblem = !repairId
+    ? ""
+    : !online
+      ? t("repairs.pos.offline")
+      : practice
+        ? t("repairs.pos.practice")
+        : repair.error
+          ? errorText(repair.error)
+          : !ticket
+            ? t("repairs.pos.loading")
+            : ticket.branch.public_id !== o.branch
+              ? t("repairs.pos.otherBranch", { branch: ticket.branch.name })
+              : ticket.sale || ticket.status === "delivered"
+                ? t("repairs.pos.alreadyDelivered", { number: ticket.number })
+                : !deliverable(ticket.status)
+                  ? t("repairs.pos.notReady", {
+                      number: ticket.number,
+                      status: t(`repairs.status.${ticket.status}` as MessageKey),
+                    })
+                  : "";
+  const exchangeBlocked = repairId
+    ? t("repairs.pos.noExchange")
+    : !online
     ? t("exchange.offline")
     : practice
       ? t("exchange.practice")
@@ -609,6 +685,10 @@ export function CashierPage() {
     scanner.current?.select();
   }
   function showPayment() {
+    if (repairId && repairProblem) {
+      setError(new Error(repairProblem));
+      return;
+    }
     if (!practice && o.setup.data?.shift?.branch !== o.branch) {
       setError(
         new Error(t("pos.openShiftForPayment")),
@@ -669,6 +749,8 @@ export function CashierPage() {
     try {
       if (!practice && o.setup.data.shift?.branch !== o.branch)
         throw new Error(t("pos.openShiftForSale"));
+      if (repairId && repairProblem) throw new Error(repairProblem);
+      const delivering = repairId ? ticket : undefined;
       // IMEI / serial items: one number per unit, and only sold online (checked live).
       const hasSerials = cart.some((l) => isSerialized(l.product));
       for (const l of cart)
@@ -702,6 +784,15 @@ export function CashierPage() {
           10,
           t("pos.discountFor", { name: l.product.name }),
         ),
+        price:
+          l.price === undefined
+            ? undefined
+            : wireDecimal(
+                l.price,
+                2,
+                10,
+                t("repairs.pos.priceFor", { name: l.product.name }),
+              ),
       }));
       const cartDiscount = wireDecimal(
         discount,
@@ -721,7 +812,7 @@ export function CashierPage() {
             practice,
             access: credit,
             hasCustomer: !!customer,
-            info: creditInfo,
+            info: khataInfo,
             currency: o.business.tenant.currency,
             overrideReason,
           })
@@ -744,7 +835,8 @@ export function CashierPage() {
           product: l.product.public_id,
           quantity: l.quantity,
           discount: l.discount,
-          expected_unit_price: linePrice(l.product, customer?.price_tier),
+          expected_unit_price: l.price ?? linePrice(l.product, customer?.price_tier),
+          ...(l.price !== undefined ? { price_override: l.price } : {}),
           ...(isSerialized(l.product) ? { serials: l.serials ?? [] } : {}),
         })),
         cart_discount: cartDiscount,
@@ -754,8 +846,9 @@ export function CashierPage() {
         ...(onCredit && approval
           ? { credit_override_reason: approval }
           : {}),
+        ...(delivering ? { repair_ticket: delivering.public_id } : {}),
       };
-      if (onCredit || (hasSerials && !practice)) {
+      if (onCredit || (hasSerials && !practice) || delivering) {
         // Never queued offline: the khata balance and limit, and which IMEI / serial units
         // are still in stock, are checked by the server now.
         const { idempotency_key: _, ...body } = payload;
@@ -766,11 +859,23 @@ export function CashierPage() {
         } catch (e) {
           if (networkFailure(e))
             throw new Error(
-              t(onCredit ? "pos.creditDropped" : "pos.serialDropped"),
+              t(
+                delivering
+                  ? "repairs.pos.dropped"
+                  : onCredit
+                    ? "pos.creditDropped"
+                    : "pos.serialDropped",
+              ),
             );
           throw e;
         }
         creditAttempt.current = null;
+        if (delivering) {
+          unlinkRepair();
+          for (const key of [repairKeys.list, repairKeys.ticket, repairKeys.ready])
+            client.invalidateQueries({ queryKey: [key] });
+          notify(t("repairs.pos.deliveredNotice", { number: delivering.number }));
+        }
         saleEpoch.current++;
         setCart([]);
         setDiscount("0.00");
@@ -823,7 +928,7 @@ export function CashierPage() {
           name: l.product.name,
           sku: l.product.sku,
           quantity: l.quantity,
-          unit_price: linePrice(l.product, customer?.price_tier),
+          unit_price: l.price ?? linePrice(l.product, customer?.price_tier),
           total: value.rows[i].total,
           tax: value.rows[i].tax,
           line_discount: value.rows[i].line_discount,
@@ -926,6 +1031,7 @@ export function CashierPage() {
     }
   }
   function clearSale() {
+    if (repairId) unlinkRepair();
     saleEpoch.current++;
     setCart([]);
     setDiscount("0.00");
@@ -992,7 +1098,7 @@ export function CashierPage() {
                 practice,
                 access: credit,
                 hasCustomer: !!customer,
-                info: creditInfo,
+                info: khataInfo,
                 currency: o.business.tenant.currency,
                 overrideReason: settlement.overrideReason,
               })
@@ -1250,6 +1356,61 @@ export function CashierPage() {
           {t("exchange.offline")}
         </div>
       )}
+      {repairId && (
+        <div
+          className={`repair-link ${repairProblem && ticket ? "has-problem" : ""}`}
+          role="status"
+        >
+          <Wrench size={18} />
+          <div>
+            <strong>
+              {ticket
+                ? t("repairs.pos.banner", {
+                    number: ticket.number,
+                    device: deviceName(ticket.device),
+                  })
+                : t("repairs.pos.bannerLoading")}
+            </strong>
+            {repairProblem && ticket && <small>{repairProblem}</small>}
+            {repairProblem && !ticket && repairProblem !== t("repairs.pos.loading") && (
+              <small>{repairProblem}</small>
+            )}
+            {ticket &&
+              ticket.branch.public_id !== o.branch &&
+              !cart.length &&
+              !exchange && (
+                <button
+                  type="button"
+                  className="text-button"
+                  onClick={() => o.setBranch(ticket.branch.public_id)}
+                >
+                  {t("repairs.pos.switchBranch", { branch: ticket.branch.name })}
+                </button>
+              )}
+            {ticket && !repairProblem && ticket.deposits_total !== "0.00" && (
+              <small>
+                {t("repairs.pos.advanceHint", {
+                  currency: o.business.tenant.currency,
+                  amount: ticket.deposits_total,
+                })}
+              </small>
+            )}
+            {ticket && !repairProblem && !cart.length && (
+              <small className="muted">
+                {canPrice ? t("repairs.pos.chargesHint") : t("repairs.pos.chargesNoPrice")}
+              </small>
+            )}
+          </div>
+          <button
+            type="button"
+            className="icon-button"
+            aria-label={t("repairs.pos.unlink")}
+            onClick={unlinkRepair}
+          >
+            <X size={14} />
+          </button>
+        </div>
+      )}
       <div className="cart-items">
         {exchange && (
           <ExchangeCreditBlock
@@ -1297,7 +1458,7 @@ export function CashierPage() {
               <small>
                 <bdi>{l.product.sku}</bdi> ·{" "}
                 <bdi>
-                  {linePrice(l.product, customer?.price_tier)} /{" "}
+                  {l.price ?? linePrice(l.product, customer?.price_tier)} /{" "}
                   {l.product.unit}
                 </bdi>
               </small>
@@ -1378,6 +1539,32 @@ export function CashierPage() {
                   )
                 }
               />
+              {canPrice &&
+                l.product.type === "service" &&
+                !l.product.track_stock && (
+                  <label className="line-discount line-price">
+                    {t("repairs.pos.price")}
+                    <input
+                      aria-label={t("repairs.pos.priceFor", {
+                        name: l.product.name,
+                      })}
+                      dir="ltr"
+                      inputMode="decimal"
+                      value={l.price ?? linePrice(l.product, customer?.price_tier)}
+                      onFocus={(e) => e.target.select()}
+                      onChange={(e) => {
+                        if (/^\d*(\.\d{0,2})?$/.test(e.target.value))
+                          setCart((items) =>
+                            items.map((item) =>
+                              item.product.public_id === l.product.public_id
+                                ? { ...item, price: e.target.value || "0" }
+                                : item,
+                            ),
+                          );
+                      }}
+                    />
+                  </label>
+                )}
               {o.permissions.includes("sales.discount") && (
                 <label className="line-discount">
                   {t("pos.discount")}
@@ -1463,7 +1650,8 @@ export function CashierPage() {
             busy ||
             !validShift ||
             !!totals.error ||
-            (!!exchange && !online)
+            (!!exchange && !online) ||
+            (!!repairId && !!repairProblem)
           }
           onClick={showPayment}
         >
@@ -2014,6 +2202,7 @@ export function CashierPage() {
           discount={discount}
           online={online}
           onHold={() => {
+            if (repairId) unlinkRepair();
             saleEpoch.current++;
             setCart([]);
             setCustomer(null);
@@ -2022,6 +2211,7 @@ export function CashierPage() {
             notify(t("pos.cartHeld"));
           }}
           onResume={(lines, c, d) => {
+            if (repairId) unlinkRepair();
             saleEpoch.current++;
             setCart(lines);
             setCustomer(c);
@@ -2344,7 +2534,17 @@ function wireSaleLines(cart: CartLine[], tier?: string) {
         10,
         tr("pos.discountFor", { name: l.product.name }),
       ),
-      expected_unit_price: linePrice(l.product, tier),
+      ...(l.price !== undefined
+        ? (() => {
+            const price = wireDecimal(
+              l.price,
+              2,
+              10,
+              tr("repairs.pos.priceFor", { name: l.product.name }),
+            );
+            return { expected_unit_price: price, price_override: price };
+          })()
+        : { expected_unit_price: linePrice(l.product, tier) }),
       ...(isSerialized(l.product) ? { serials: l.serials ?? [] } : {}),
     };
   });
@@ -3003,6 +3203,12 @@ function ShiftForm({
   const [error, setError] = useState<unknown>();
   const [key] = useState(crypto.randomUUID());
   const shift = setup.shift?.branch === branch ? setup.shift : null;
+  const client = useQueryClient();
+  // Bootstrap lists active registers only; a refreshed list may drop the chosen one.
+  const registers = setup.registers.filter((r) => r.branch === branch);
+  const selected = registers.some((r) => r.public_id === register)
+    ? register
+    : (registers[0]?.public_id ?? "");
   async function submit() {
     setBusy(true);
     setError(undefined);
@@ -3014,7 +3220,7 @@ function ShiftForm({
           "shifts",
           json("POST", {
             branch,
-            register,
+            register: selected,
             opening_float: amount,
             idempotency_key: key,
           }),
@@ -3038,6 +3244,9 @@ function ShiftForm({
       onSaved();
     } catch (e) {
       setError(e);
+      // e.g. the register was deactivated in Settings: reload the active list.
+      if (e instanceof ApiError && e.errors.register)
+        void client.invalidateQueries({ queryKey: ["operations-bootstrap"] });
     } finally {
       setBusy(false);
     }
@@ -3085,16 +3294,14 @@ function ShiftForm({
         <label>
           {t("pos.register")}
           <select
-            value={register}
+            value={selected}
             onChange={(e) => setRegister(e.target.value)}
           >
-            {setup.registers
-              .filter((r) => r.branch === branch)
-              .map((r) => (
-                <option key={r.public_id} value={r.public_id}>
-                  {r.name}
-                </option>
-              ))}
+            {registers.map((r) => (
+              <option key={r.public_id} value={r.public_id}>
+                {r.name}
+              </option>
+            ))}
           </select>
         </label>
       )}
@@ -3127,7 +3334,7 @@ function ShiftForm({
       )}
       <button
         className="button full mt"
-        disabled={busy || !online || (!shift && !register)}
+        disabled={busy || !online || (!shift && !selected)}
       >
         {!shift
           ? t("pos.openShift")

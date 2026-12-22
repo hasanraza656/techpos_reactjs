@@ -5360,3 +5360,233 @@ th.num {
 .receipt-refunds .receipt-text-line {
   padding-inline-start: 8px;
 }
+/* ───────────── Settings → Branches & registers; Subscription → Invoices (2D) ───────────── */
+.settings-heading .branch-add {
+  margin-inline-start: auto;
+}
+.branch-list {
+  display: grid;
+  gap: 16px;
+  margin-block-start: 12px;
+}
+.branch-card {
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  padding: 16px 18px;
+  background: var(--surface);
+}
+.branch-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.branch-card-title {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.branch-card-title h3 {
+  margin: 0;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+.branch-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-block-start: 6px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.branch-card-meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.branch-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.branch-card-actions .button {
+  min-height: 38px;
+  padding: 7px 14px;
+  font-size: 13.5px;
+}
+.branch-card-lists {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px 24px;
+  margin-block-start: 14px;
+}
+.branch-sublist-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.branch-sublist-head h4 {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  font-size: 14px;
+}
+.branch-usage {
+  display: block;
+  font-size: 12px;
+  margin-block-end: 4px;
+}
+.branch-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.branch-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding-block: 9px;
+  border-block-start: 1px solid var(--line);
+}
+.branch-item-name {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+.branch-item-name strong {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.branch-item-name small {
+  display: block;
+  margin-block-start: 2px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.branch-item-name .branch-item-reason {
+  color: var(--warn);
+}
+.branch-item .status-pill,
+.branch-item .neutral-pill {
+  padding: 3px 10px;
+  font-size: 12px;
+}
+.branch-item .text-button {
+  font-size: 13px;
+  padding: 4px 0;
+}
+.branch-item .branch-switch {
+  margin: 0;
+  gap: 6px;
+  font-size: 13px;
+}
+.branch-dialog-actions {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.invoice-filter {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  min-width: 160px;
+}
+.invoice-table td {
+  vertical-align: top;
+}
+.invoice-pill-overdue {
+  background: var(--danger-bg);
+  color: var(--danger);
+  border-color: var(--danger-bg);
+}
+.invoice-pill-issued {
+  background: var(--warn-bg);
+  color: var(--warn);
+  border-color: var(--warn-bg);
+}
+.invoice-actions {
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+.invoice-frame {
+  display: block;
+  width: 100%;
+  height: min(70vh, 720px);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: #fff;
+  margin-block-start: 12px;
+}
+.invoice-document-actions {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+@media (max-width: 640px) {
+  .settings-heading:has(.branch-add) {
+    flex-wrap: wrap;
+  }
+  .branch-card {
+    padding: 14px;
+  }
+  .section-heading:has(.invoice-filter) {
+    flex-wrap: wrap;
+  }
+}
+/* ── Repairs (repair tickets / job cards) ── */
+.repairs-toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: 12px 20px; margin-bottom: 8px; }
+.repairs-toolbar > label { margin: 0; }
+.repairs-search { flex: 1 1 320px; max-width: 560px; }
+.repairs-search .serial-lookup-input input { font-family: inherit; font-size: 15px; }
+.repairs-tabs { margin-bottom: 16px; }
+.repairs-tab-count { display: inline-block; min-width: 22px; margin-inline-start: 6px; padding: 1px 7px; border-radius: 999px; background: var(--surface-2); color: var(--muted); font-size: 12px; text-align: center; }
+.repairs-tabs button.active .repairs-tab-count { background: var(--soft); color: var(--green); }
+.repairs-table td { vertical-align: top; }
+.repairs-number { font-family: var(--mono); font-weight: 700; font-size: 15px; padding: 0; }
+.repairs-problem { max-width: 260px; overflow-wrap: anywhere; }
+.repairs-warranty { margin-top: 6px; gap: 4px; }
+.repairs-late { color: var(--danger); font-weight: 600; }
+.repairs-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.repairs-chip { padding: 6px 12px; min-height: 34px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font-size: 13px; font-weight: 600; cursor: pointer; }
+.repairs-chip:hover:not(:disabled) { border-color: var(--primary); }
+.repairs-chip.selected { background: var(--soft); border-color: var(--primary); color: var(--green); }
+.repairs-chip:disabled { opacity: 0.55; cursor: not-allowed; }
+.repairs-fieldset { border: 1px solid var(--line); border-radius: 14px; padding: 12px 16px 16px; margin: 0 0 16px; min-width: 0; }
+.repairs-fieldset legend { padding: 0 6px; font-weight: 700; font-size: 14px; }
+.repairs-mode { margin-bottom: 12px; }
+.repairs-hint { font-size: 12.5px; margin: 4px 0 0; }
+.repairs-serial-row { display: flex; gap: 8px; align-items: center; }
+.repairs-serial-row input { flex: 1; margin: 0; min-width: 0; }
+.repairs-serial-row .button { flex-shrink: 0; }
+.alert.repairs-ok { background: var(--soft); color: var(--green); border-color: transparent; }
+.alert.repairs-ok .button { margin-inline-start: auto; }
+.alert.repairs-info { background: var(--surface-2); color: var(--muted); border-color: var(--line); }
+.repairs-detail-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 4px 0 12px; }
+.repairs-big-number { font-family: var(--mono); font-size: 28px; font-weight: 800; letter-spacing: 0.5px; }
+.repairs-actions { flex-wrap: wrap; gap: 8px 16px; margin: 8px 0; }
+.repairs-actions .danger-text { color: var(--danger); }
+.repairs-fact-wide { grid-column: 1 / -1; }
+.repairs-pre { white-space: pre-wrap; font-weight: 500; }
+.repairs-section { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 12px; }
+.repairs-section h3 { margin: 0 0 8px; font-size: 15px; }
+.repairs-reason, .repairs-form { margin-top: 10px; }
+.repairs-reason textarea { width: 100%; }
+.repairs-deposits { margin: 6px 0; padding-inline-start: 18px; font-size: 14px; }
+.repairs-note-form { margin-bottom: 10px; }
+.repairs-help summary { cursor: pointer; font-weight: 700; }
+.repairs-ready-card { border-inline-start: 4px solid var(--primary); }
+.repair-link { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; margin: 8px 0; border-radius: 12px; background: var(--soft); color: var(--text); border: 1px solid transparent; }
+.repair-link > svg { color: var(--green); flex-shrink: 0; margin-top: 2px; }
+.repair-link > div { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.repair-link small { font-size: 12.5px; line-height: 1.5; }
+.repair-link .text-button { justify-self: start; padding: 0; }
+.repair-link.has-problem { background: var(--warn-bg); }
+.repair-link.has-problem > svg { color: var(--warn); }
+.line-price input { font-weight: 700; }
+@media (max-width: 640px) {
+  .repairs-serial-row { flex-wrap: wrap; }
+  .repairs-big-number { font-size: 23px; }
+}

@@ -21,8 +21,8 @@ export function savedPaper(
 
 /**
  * Header for a sale made in `branchId` (offline/local receipts): the cached bootstrap
- * business header with the branch's own address when it has one. Null on servers that
- * predate receipt settings.
+ * business header with the branch's own address and phone when it has them (as the
+ * server's sale snapshot does). Null on servers that predate receipt settings.
  */
 export function headerForBranch(
   setup: OpsSetup | undefined,
@@ -32,7 +32,11 @@ export function headerForBranch(
   const match = setup.branches.find((b) =>
     branch.id ? b.public_id === branch.id : b.name === branch.name,
   );
-  return { ...setup.receipt, address: match?.address || setup.receipt.address };
+  return {
+    ...setup.receipt,
+    address: match?.address || setup.receipt.address,
+    phone: match?.phone || setup.receipt.phone,
+  };
 }
 
 /** The current logo (grayscale data URL) for receipts; shared across receipts and cached offline. */

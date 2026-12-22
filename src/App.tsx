@@ -57,6 +57,7 @@ import {
   Tags,
   CalendarClock,
   ScanSearch,
+  Wrench,
 } from "lucide-react";
 const IntelligencePage = lazy(() =>
   import("./pages/Intelligence").then((m) => ({ default: m.IntelligencePage })),
@@ -66,6 +67,7 @@ const SettingsPage = lazy(() =>
 );
 import { SetupChecklist } from "./components/SetupChecklist";
 import { ExpiryAlertCards, TodayOverview } from "./components/TodayOverview";
+import { RepairsReadyCard } from "./components/RepairsReadyCard";
 const SalesPage = lazy(() =>
   import("./pages/Sales").then((m) => ({ default: m.SalesPage })),
 );
@@ -99,6 +101,9 @@ const SerialLookupPage = lazy(() =>
 );
 const ExpiryPage = lazy(() =>
   import("./pages/Expiry").then((m) => ({ default: m.ExpiryPage })),
+);
+const RepairsPage = lazy(() =>
+  import("./pages/Repairs").then((m) => ({ default: m.RepairsPage })),
 );
 const SuppliersPage = lazy(() =>
   import("./pages/Suppliers").then((m) => ({ default: m.SuppliersPage })),
@@ -183,7 +188,7 @@ const nav: {
   name: MessageKey;
   icon: typeof LayoutDashboard;
   permission?: string;
-  module?: "suppliers" | "purchases" | "inventory";
+  module?: "suppliers" | "purchases" | "inventory" | "repairs";
   anyOf?: readonly string[];
 }[] = [
   { to: "/", name: "nav.overview", icon: LayoutDashboard },
@@ -224,6 +229,13 @@ const nav: {
     icon: PackagePlus,
     module: "purchases",
     anyOf: ["purchases.create", "purchases.receive"],
+  },
+  {
+    to: "/repairs",
+    name: "repairs.nav",
+    icon: Wrench,
+    module: "repairs",
+    anyOf: ["repairs.manage"],
   },
   { to: "/sales", name: "nav.sales", icon: ReceiptText },
   {
@@ -391,7 +403,7 @@ function Shell() {
         !!setup?.branches.some((b) => b.permissions.includes(key)),
     );
   const moduleVisible = (
-    module: "suppliers" | "purchases" | "inventory",
+    module: "suppliers" | "purchases" | "inventory" | "repairs",
     anyOf: readonly string[],
   ) =>
     !!setup?.modules[module] &&
@@ -681,6 +693,7 @@ function Overview() {
       </div>
       <TodayOverview />
       <ExpiryAlertCards />
+      <RepairsReadyCard />
       <SetupChecklist />
       <div className="stats-grid mt">
         <article className="stat">
@@ -768,6 +781,7 @@ function BusinessLocations() {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [address, setAddress] = useState("");
+  const [phone, setPhone] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
   const canManage = business.permissions.includes("branches.manage");
@@ -780,6 +794,7 @@ function BusinessLocations() {
     if (!next) {
       setName("");
       setAddress("");
+      setPhone("");
       setError(undefined);
     }
   }
@@ -791,9 +806,14 @@ function BusinessLocations() {
     try {
       await api(
         "branches",
-        json("POST", { name: name.trim(), address: address.trim() || null }),
+        json("POST", {
+          name: name.trim(),
+          address: address.trim() || null,
+          phone: phone.trim() || null,
+        }),
       );
       await client.invalidateQueries({ queryKey: ["business"] });
+      await client.invalidateQueries({ queryKey: ["operations-bootstrap"] });
       notify(t("branches.added", { name: name.trim() }));
       setBusy(false);
       close(false);
@@ -851,10 +871,20 @@ function BusinessLocations() {
           <div>
             <strong>{b.name}</strong>
             <small>{b.address ?? t("branches.noAddress")}</small>
+            {b.phone && (
+              <small>
+                <bdi dir="ltr">{b.phone}</bdi>
+              </small>
+            )}
           </div>
           <span className="status-pill">{t("branches.active")}</span>
         </div>
       ))}
+      {(canManage || business.permissions.includes("branches.view")) && (
+        <Link to="/settings" className="text-button">
+          {t("branchSettings.manageLink")}
+        </Link>
+      )}
       <Modal
         open={open}
         onOpenChange={close}
@@ -880,6 +910,17 @@ function BusinessLocations() {
                 maxLength={255}
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
+              />
+            </label>
+            <label className="span-two">
+              {t("branchSettings.phone")}
+              <input
+                type="tel"
+                inputMode="tel"
+                dir="ltr"
+                maxLength={30}
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
               />
             </label>
           </div>
@@ -933,6 +974,8 @@ export default function App() {
               <Route path="customers" element={<CustomersPage />} />
               <Route path="suppliers" element={<SuppliersPage />} />
               <Route path="purchasing" element={<PurchasingPage />} />
+              <Route path="repairs" element={<RepairsPage />} />
+              <Route path="repairs/:id" element={<RepairsPage />} />
               <Route path="sales" element={<SalesPage />} />
               <Route path="serial-lookup" element={<SerialLookupPage />} />
               <Route path="reports" element={<ReportsPage />} />
