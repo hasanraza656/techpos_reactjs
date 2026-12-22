@@ -50,7 +50,7 @@ export function Dashboard() {
           p.identity.permissions.includes("clients.view") ? (
             <Link className="button secondary" to="/platform/clients">
               Browse clients
-              <ArrowUpRight size={16} />
+              <ArrowUpRight size={16} className="flip-rtl" />
             </Link>
           ) : undefined
         }
@@ -170,7 +170,7 @@ export function Dashboard() {
           {p.identity.permissions.includes("subscriptions.view") && (
             <Link to="/platform/subscriptions" className="text-button">
               Review subscriptions
-              <ArrowUpRight size={15} />
+              <ArrowUpRight size={15} className="flip-rtl" />
             </Link>
           )}
         </section>
@@ -187,7 +187,7 @@ export function Dashboard() {
             </div>
             <Link className="text-button" to="/platform/payments">
               All payments
-              <ArrowUpRight size={15} />
+              <ArrowUpRight size={15} className="flip-rtl" />
             </Link>
           </div>
           <ErrorBox error={pending.error} />

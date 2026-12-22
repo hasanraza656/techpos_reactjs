@@ -2,6 +2,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { X, AlertCircle, LoaderCircle } from "lucide-react";
 import type { ReactNode } from "react";
 import { errorText } from "../lib/api";
+import { useI18n } from "../i18n/core";
 export function ErrorBox({ error }: { error: unknown }) {
   return error ? (
     <div className="alert error" role="alert">
@@ -10,12 +11,11 @@ export function ErrorBox({ error }: { error: unknown }) {
     </div>
   ) : null;
 }
-export function Loading({
-  message = "Loading your workspace…",
-}: { message?: string } = {}) {
+export function Loading({ message }: { message?: string } = {}) {
+  const { t } = useI18n();
   return (
     <div className="loading" role="status">
-      <LoaderCircle className="spin" size={20} /> {message}
+      <LoaderCircle className="spin" size={20} /> {message ?? t("common.loading")}
     </div>
   );
 }
@@ -30,10 +30,11 @@ export function PageTitle({
   description: string;
   action?: ReactNode;
 }) {
+  const { t } = useI18n();
   return (
     <header className="page-title">
       <div>
-        <p className="eyebrow">{eyebrow ?? "YOUR WORKSPACE"}</p>
+        <p className="eyebrow">{eyebrow ?? t("common.workspaceEyebrow")}</p>
         <h1>{title}</h1>
         <p className="muted">{description}</p>
       </div>
@@ -57,6 +58,7 @@ export function Modal({
   description: string;
   children: ReactNode;
 }) {
+  const { t } = useI18n();
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
@@ -66,7 +68,7 @@ export function Modal({
           <Dialog.Description className="muted">
             {description}
           </Dialog.Description>
-          <Dialog.Close className="icon-button close" aria-label="Close dialog">
+          <Dialog.Close className="icon-button close" aria-label={t("common.closeDialog")}>
             <X size={20} />
           </Dialog.Close>
           {children}

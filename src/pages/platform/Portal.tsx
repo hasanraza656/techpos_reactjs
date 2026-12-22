@@ -170,7 +170,7 @@ export function PlatformPage() {
             >
               <Icon size={18} />
               <span>{label}</span>
-              {path === section && <ChevronRight size={14} />}
+              {path === section && <ChevronRight size={14} className="flip-rtl" />}
             </Link>
           ))}
       </nav>
@@ -232,7 +232,7 @@ export function PlatformPage() {
                 <Menu />
               </button>
               <span>
-                Platform <ChevronRight size={13} />{" "}
+                Platform <ChevronRight size={13} className="flip-rtl" />{" "}
                 {items.find((i) => i[0] === section)?.[1] ?? "Overview"}
               </span>
             </div>

@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { tr } from "../i18n/core";
 
 type ClientState = {
   tenant: string;
@@ -110,4 +111,4 @@ export const errorText = (e: unknown) =>
     ? Object.values(e.errors).flat().join(" ") || e.message
     : e instanceof Error
       ? e.message
-      : "Something went wrong. Please try again.";
+      : tr("common.somethingWrong");

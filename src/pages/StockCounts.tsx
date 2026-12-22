@@ -798,7 +798,7 @@ function CountDetail({
   });
   const back = (
     <Link className="button secondary" to="/stock-counts">
-      <ArrowLeft size={17} />
+      <ArrowLeft size={17} className="flip-rtl" />
       All counts
     </Link>
   );

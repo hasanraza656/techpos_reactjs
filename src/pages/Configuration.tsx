@@ -136,7 +136,7 @@ export function ModulesContent({ recommended }: { recommended?: string[] }) {
                       ) : (
                         <Link to="/subscription">
                           Compare plans
-                          <ArrowRight size={14} />
+                          <ArrowRight size={14} className="flip-rtl" />
                         </Link>
                       )}
                     </div>

@@ -221,7 +221,7 @@ select {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2366786e' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 12px center;
-  padding-right: 38px;
+  padding-inline-end: 38px;
   cursor: pointer;
 }
 textarea {
@@ -386,7 +386,7 @@ input[type="file"] {
 .skip-link {
   position: fixed;
   top: -100px;
-  left: 20px;
+  inset-inline-start: 20px;
   z-index: 200;
   background: var(--surface);
   padding: 14px 18px;
@@ -399,10 +399,11 @@ input[type="file"] {
 }
 .sidebar {
   position: fixed;
-  inset: 0 auto 0 0;
+  inset-block: 0;
+  inset-inline-start: 0;
   width: var(--sidebar-w);
   background: var(--surface);
-  border-right: 1px solid var(--line);
+  border-inline-end: 1px solid var(--line);
   display: flex;
   flex-direction: column;
   padding: 26px 16px 16px;
@@ -439,7 +440,7 @@ input[type="file"] {
   font-weight: 800;
   line-height: 1;
   letter-spacing: -3px;
-  margin-right: 10px;
+  margin-inline-end: 10px;
   box-shadow: 0 4px 12px -2px rgb(15 107 79 / 0.45);
 }
 .brand-mark span {
@@ -500,7 +501,7 @@ input[type="file"] {
   align-content: start;
   scrollbar-width: thin;
   scrollbar-color: var(--line-strong) transparent;
-  padding-right: 2px;
+  padding-inline-end: 2px;
 }
 .sidebar nav a,
 .dialog nav a {
@@ -541,7 +542,7 @@ input[type="file"] {
 .sidebar nav a.active:before {
   content: "";
   position: absolute;
-  left: -16px;
+  inset-inline-start: -16px;
   top: 50%;
   translate: 0 -50%;
   height: 24px;
@@ -571,7 +572,7 @@ input[type="file"] {
   margin-top: 3px;
 }
 .sidebar-bottom .icon-button {
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 .avatar {
   border-radius: 50%;
@@ -586,7 +587,7 @@ input[type="file"] {
   flex-shrink: 0;
 }
 .app-body {
-  margin-left: var(--sidebar-w);
+  margin-inline-start: var(--sidebar-w);
   width: calc(100% - var(--sidebar-w));
   display: flex;
   flex-direction: column;
@@ -641,8 +642,8 @@ input[type="file"] {
 .search-results {
   position: absolute;
   top: 54px;
-  left: 0;
-  right: 0;
+  inset-inline-start: 0;
+  inset-inline-end: 0;
   z-index: 35;
   background: var(--surface);
   border: 1px solid var(--line);
@@ -745,13 +746,13 @@ input[type="file"] {
 .welcome-panel:before {
   width: 520px;
   height: 520px;
-  right: -120px;
+  inset-inline-end: -120px;
   top: -200px;
 }
 .welcome-panel:after {
   width: 340px;
   height: 340px;
-  right: 40px;
+  inset-inline-end: 40px;
   bottom: -190px;
   background: rgb(198 242 107 / 0.05);
 }
@@ -957,7 +958,7 @@ input[type="file"] {
 }
 .list-row .status-pill,
 .list-row .neutral-pill {
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 .status-pill,
 .neutral-pill {
@@ -1107,7 +1108,7 @@ input[type="file"] {
   animation: pop 0.22s var(--ease);
 }
 .dialog > h2 {
-  padding-right: 40px;
+  padding-inline-end: 40px;
   margin-bottom: 8px;
 }
 .dialog > .muted {
@@ -1116,13 +1117,13 @@ input[type="file"] {
 }
 .close {
   position: absolute;
-  right: 16px;
+  inset-inline-end: 16px;
   top: 16px;
 }
 /* mobile navigation drawer (the menu is rendered inside the shared dialog) */
 .dialog:has(> nav[aria-label="Main navigation"]),
 .dialog:has(.business-select) {
-  left: 0;
+  inset-inline-start: 0;
   top: 0;
   bottom: 0;
   transform: none;
@@ -1160,7 +1161,7 @@ input[type="file"] {
 }
 .dialog:has(.business-select) .close {
   top: 20px;
-  right: 14px;
+  inset-inline-end: 14px;
 }
 .dialog .sidebar-bottom {
   margin-top: 12px;
@@ -1188,14 +1189,14 @@ input[type="file"] {
 }
 .input-icon > svg {
   position: absolute;
-  left: 14px;
+  inset-inline-start: 14px;
   color: var(--muted);
   top: 50%;
   transform: translateY(-50%);
   pointer-events: none;
 }
 .input-icon input {
-  padding-left: 42px;
+  padding-inline-start: 42px;
   margin: 0;
 }
 .wizard {
@@ -1238,7 +1239,7 @@ input[type="file"] {
   gap: 14px;
 }
 .industry-card {
-  text-align: left;
+  text-align: start;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -1280,7 +1281,7 @@ input[type="file"] {
 .industry-card > svg:last-child:not(:first-child) {
   position: absolute;
   top: 16px;
-  right: 14px;
+  inset-inline-end: 14px;
 }
 .wizard-footer {
   display: flex;
@@ -1533,17 +1534,17 @@ input[type="file"] {
 .timeline {
   list-style: none;
   margin: 24px 0 0;
-  padding-left: 15px;
+  padding-inline-start: 15px;
 }
 .timeline li {
   position: relative;
-  border-left: 2px solid var(--line);
+  border-inline-start: 2px solid var(--line);
   padding: 0 0 24px 24px;
   font-size: 14.5px;
 }
 .timeline li > span {
   position: absolute;
-  left: -7px;
+  inset-inline-start: -7px;
   top: 4px;
   width: 12px;
   height: 12px;
@@ -1628,7 +1629,7 @@ input[type="file"] {
 .payment-row {
   background: none;
   color: var(--text);
-  text-align: left;
+  text-align: start;
   cursor: pointer;
   border-radius: 10px;
 }
@@ -1709,7 +1710,7 @@ table {
   width: 100%;
   border-collapse: collapse;
   font-size: 14.5px;
-  text-align: left;
+  text-align: start;
 }
 th {
   font-size: 12.5px;
@@ -1869,7 +1870,7 @@ tbody tr:hover {
   }
   .cashier-cart .cart-line-bottom > strong {
     order: 3;
-    margin-left: auto;
+    margin-inline-start: auto;
     margin-top: 4px;
   }
   .cashier-cart .cart-line > .line-discount {
@@ -1915,8 +1916,8 @@ tbody tr:hover {
   }
   .cashier-cart .breakdown-toggle {
     display: inline-flex !important;
-    margin-left: auto;
-    margin-right: 10px;
+    margin-inline-start: auto;
+    margin-inline-end: 10px;
     font-size: 12.5px;
   }
   .cashier-cart .cart-total {
@@ -2125,7 +2126,7 @@ tbody tr:hover {
 }
 .favorite-button {
   position: absolute;
-  right: 8px;
+  inset-inline-end: 8px;
   top: 8px;
   background: var(--surface-2);
   border: 0;
@@ -2161,7 +2162,7 @@ tbody tr:hover {
   color: var(--on-primary);
   border-radius: 999px;
   padding: 3px 9px;
-  margin-left: 6px;
+  margin-inline-start: 6px;
 }
 .customer-selector {
   display: flex;
@@ -2289,7 +2290,7 @@ tbody tr:hover {
   border-radius: 14px !important;
 }
 .pay-button kbd {
-  margin-left: auto;
+  margin-inline-start: auto;
   background: rgb(255 255 255 / 0.18);
   border-color: transparent;
   color: inherit;
@@ -2330,7 +2331,7 @@ tbody tr:hover {
 }
 .cashier-compact .favorite-button {
   top: 6px;
-  right: 6px;
+  inset-inline-end: 6px;
 }
 .tender-row {
   padding: 6px 0 16px;
@@ -2505,13 +2506,13 @@ tbody tr:hover {
 .auth-story:before {
   width: 640px;
   height: 640px;
-  right: -260px;
+  inset-inline-end: -260px;
   top: -140px;
 }
 .auth-story:after {
   width: 420px;
   height: 420px;
-  left: -160px;
+  inset-inline-start: -160px;
   bottom: -180px;
   background: rgb(198 242 107 / 0.05);
 }
@@ -2684,8 +2685,8 @@ tbody tr:hover {
     align-items: center;
     position: fixed;
     bottom: calc(16px + env(safe-area-inset-bottom));
-    left: calc(var(--sidebar-w) + 20px);
-    right: 20px;
+    inset-inline-start: calc(var(--sidebar-w) + 20px);
+    inset-inline-end: 20px;
     z-index: 25;
     background: var(--primary);
     color: var(--on-primary);
@@ -2730,8 +2731,8 @@ tbody tr:hover {
     width: 100%;
   }
   .cashier > .mobile-cart-summary {
-    left: 16px;
-    right: 16px;
+    inset-inline-start: 16px;
+    inset-inline-end: 16px;
   }
   body:has(.cashier) .toast {
     bottom: calc(96px + env(safe-area-inset-bottom));
@@ -2968,7 +2969,8 @@ tbody tr:hover {
 /* Guided setup and product media: extend the existing user-authored design tokens. */
 .platform-layout:has(.platform-portal) { max-width: none; margin: 0; padding: 0; }
 .platform-portal { display: flex; min-height: 100vh; min-height: 100dvh; background: var(--bg); color: var(--text); }
-.platform-sidebar { position: fixed; inset: 0 auto 0 0; width: 270px; background: var(--surface); border-inline-end: 1px solid var(--line); display: flex; flex-direction: column; padding: 26px 16px 0; z-index: 45; }
+.platform-sidebar { position: fixed; inset-block: 0;
+  inset-inline-start: 0; width: 270px; background: var(--surface); border-inline-end: 1px solid var(--line); display: flex; flex-direction: column; padding: 26px 16px 0; z-index: 45; }
 .platform-sidebar .brand { margin: 0 12px 22px; }
 .platform-identity-badge { display: flex; align-items: center; gap: 10px; padding: 13px; color: var(--green); background: var(--soft); border-radius: 12px; margin-bottom: 17px; }
 .platform-identity-badge strong { display: block; font-size: 12px; }
@@ -3313,7 +3315,7 @@ tbody tr:hover {
   flex-direction: column;
   align-items: flex-start;
   min-width: 0;
-  text-align: left;
+  text-align: start;
 }
 .customer-selector-text > span,
 .customer-selector-text > small {
@@ -3384,7 +3386,7 @@ tbody tr:hover {
   min-width: 160px;
 }
 .khata-table .num {
-  text-align: right;
+  text-align: end;
   font-variant-numeric: tabular-nums;
 }
 .khata-table small {
@@ -3429,7 +3431,7 @@ tbody tr:hover {
   margin-top: 6px;
 }
 .credit-actions small {
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 .credit-note {
   margin-top: 10px;
@@ -3463,7 +3465,7 @@ tbody tr:hover {
 }
 td.num,
 th.num {
-  text-align: right;
+  text-align: end;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -3531,7 +3533,7 @@ th.num {
   padding: 10px 12px;
   background: none;
   color: var(--text);
-  text-align: left;
+  text-align: start;
   border-radius: 9px;
   font-size: 14.5px;
 }
@@ -3558,7 +3560,7 @@ th.num {
   padding: 8px 10px;
   margin-top: 0;
   font-size: 14.5px;
-  text-align: right;
+  text-align: end;
 }
 .lines-table td small {
   white-space: normal;
@@ -3567,7 +3569,7 @@ th.num {
   padding: 18px 0;
 }
 .lines-total {
-  text-align: right;
+  text-align: end;
   font-weight: 700;
   margin: 12px 0 0;
   font-variant-numeric: tabular-nums;
@@ -3679,7 +3681,7 @@ th.num {
 .grn-document .receipt-total {
   font-size: 18px;
   font-weight: 700;
-  text-align: right;
+  text-align: end;
 }
 .grn-document .receipt-rule {
   border-top: 1px dashed var(--line-strong);
@@ -3927,7 +3929,7 @@ th.num {
   font-size: 13.5px;
 }
 .count-save-status {
-  margin-left: auto;
+  margin-inline-start: auto;
   white-space: nowrap;
 }
 .count-saved {
@@ -3969,7 +3971,7 @@ th.num {
   width: 110px;
   min-height: 44px;
   margin: 0;
-  text-align: right;
+  text-align: end;
   font-size: 17px;
   font-weight: 650;
 }
@@ -4012,14 +4014,14 @@ th.num {
   padding: 8px 10px;
   margin: 0;
   font-size: 14.5px;
-  text-align: right;
+  text-align: end;
 }
 .count-table .cell-input[aria-invalid="true"] {
   border-color: var(--danger);
 }
 .count-table .count-note {
   width: 150px;
-  text-align: left;
+  text-align: start;
 }
 .count-table small.danger-text {
   white-space: normal;
@@ -4144,10 +4146,10 @@ th.num {
     border: 0;
     padding: 0;
     white-space: normal;
-    text-align: left;
+    text-align: start;
   }
   .khata-table.count-table .num {
-    text-align: left;
+    text-align: start;
   }
   .count-table td[data-label]:not([data-label="Product"])::before {
     content: attr(data-label);
@@ -4196,4 +4198,113 @@ th.num {
   .count-last-qty .cell-input {
     flex: 1;
   }
+}
+
+/* ───────────── Urdu & right-to-left ───────────── */
+/* No font downloads: the first Urdu font installed on the PC wins (Nastaliq, then Naskh). */
+:root {
+  --font-urdu: "Noto Nastaliq Urdu", "Jameel Noori Nastaleeq", "Urdu Typesetting",
+    "Noto Naskh Arabic", "Segoe UI", Tahoma, sans-serif;
+}
+/* Latin letters and digits keep the app fonts; Urdu letters fall through to the Urdu stack. */
+:root:lang(ur) {
+  --font-body: "Inter Variable", Inter, var(--font-urdu);
+  --font-display: "Plus Jakarta Sans Variable", "Inter Variable", var(--font-urdu);
+}
+/* Nastaliq needs tall lines; Latin tracking tweaks break joined letters. */
+:root:lang(ur) body {
+  line-height: 1.9;
+}
+:lang(ur) :is(p, label, small, li, td, th, a, button, summary, legend, strong, span, h3, h4) {
+  line-height: 1.9;
+  letter-spacing: normal;
+}
+:lang(ur) :is(h1, h2, .eyebrow, .badge, .nav-caption) {
+  line-height: 1.6;
+  letter-spacing: normal;
+}
+[lang="ur"]:not(:root),
+.receipt :lang(ur) {
+  font-family: var(--font-urdu);
+}
+/* Screens not yet translated still show English sentences (and server messages) inside the
+   RTL shell; let each paragraph take its direction from its own text so punctuation stays
+   at the end ("...printed with." not ".printed with"). */
+[dir="rtl"] :is(p, small, li, .toast) {
+  unicode-bidi: plaintext;
+}
+/* Directional icons (chevrons, arrows) point the other way in RTL. */
+[dir="rtl"] .flip-rtl {
+  transform: scaleX(-1);
+}
+[dir="rtl"] select {
+  background-position: left 12px center;
+}
+[dir="rtl"] .business-select select {
+  background-position: left 0 center;
+}
+[dir="rtl"] .sidebar nav a.active:before {
+  border-radius: 4px 0 0 4px;
+}
+[dir="rtl"] .dialog:has(> nav[aria-label]),
+[dir="rtl"] .dialog:has(.business-select) {
+  left: auto;
+  border-radius: var(--r-xl) 0 0 var(--r-xl);
+  animation-name: drawer-rtl;
+}
+@keyframes drawer-rtl {
+  from {
+    translate: 100% 0;
+  }
+}
+[dir="rtl"] .art-line:last-child {
+  transform: translateX(-26px);
+}
+/* Typed numbers/codes stay left-to-right but sit on the reading side of an RTL form. */
+:where(:root[dir="rtl"] input[dir="ltr"]) {
+  text-align: right;
+}
+/* Urdu receipt: Urdu text in an Urdu font, numbers and codes in the receipt font. */
+.receipt[lang="ur"] {
+  font-family: var(--font-urdu);
+  line-height: 1.9;
+}
+.receipt[lang="ur"] bdi[dir="ltr"] {
+  font-family: var(--mono);
+}
+.receipt[lang="ur"] .receipt-total,
+.receipt[lang="ur"] .receipt-khata {
+  line-height: 1.9;
+}
+.receipt-ur {
+  font-family: var(--font-urdu);
+}
+/* Top-bar language switch: globe + the other language's name. */
+.language-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
+  transition:
+    background 0.15s var(--ease),
+    color 0.15s var(--ease);
+}
+.language-toggle:hover {
+  background: var(--soft);
+  color: var(--green);
+}
+.language-toggle span:lang(ur) {
+  font-size: 15px;
+  line-height: 1.4;
+}
+#language-preference-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }

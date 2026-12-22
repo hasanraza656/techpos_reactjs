@@ -54,7 +54,6 @@ import { cartTotals, scaled, formatted, linePrice } from "../lib/decimal";
 import {
   defaultShortcuts,
   migrateShortcuts,
-  shortcutLabels,
   useShortcuts,
   validShortcuts,
 } from "../lib/shortcuts";
@@ -63,6 +62,8 @@ import { printElement } from "../lib/printing";
 import { Receipt } from "../components/Receipt";
 import { Modal, ErrorBox, Loading } from "../components/ui";
 import { OperationLocation } from "../components/OperationLocation";
+import { methodText, tr, useI18n } from "../i18n/core";
+import type { MessageKey } from "../i18n/core";
 type DialogName =
   | "customer"
   | "discount"
@@ -77,6 +78,7 @@ type DialogName =
   | "walkthrough"
   | null;
 export function CashierPage() {
+  const { t } = useI18n();
   const o = useOperations();
   const client = useQueryClient();
   const notify = useClient((s) => s.notify);
@@ -320,11 +322,11 @@ export function CashierPage() {
     !credit.sell || practice
       ? ""
       : !online
-        ? "Credit sales need a connection. Cash still works offline."
+        ? t("pos.creditNeedsConnection")
         : !customer
-          ? "To sell on credit (khata), choose the customer first."
+          ? t("pos.creditChooseCustomer")
           : !creditInfo.enabled
-            ? "Credit is off for this customer (limit 0). A credit manager can set a limit in Customers."
+            ? t("pos.creditOff")
             : "";
   const add = useCallback((p: Product, qty = "1.000", clearSearch = true) => {
     setError(undefined);
@@ -391,9 +393,7 @@ export function CashierPage() {
         ).data;
       if (epoch !== saleEpoch.current) {
         fail(
-          new Error(
-            `The sale changed before "${code}" was found. Scan it again if it belongs to this sale.`,
-          ),
+          new Error(t("pos.saleChanged", { code })),
         );
         return;
       }
@@ -414,9 +414,7 @@ export function CashierPage() {
         add(products.data[0], "1.000", false);
       else
         fail(
-          new Error(
-            "No exact barcode match. Choose a product from the search results.",
-          ),
+          new Error(t("pos.noBarcodeMatch")),
         );
     } catch (e) {
       fail(e);
@@ -438,9 +436,7 @@ export function CashierPage() {
   function showPayment() {
     if (!practice && o.setup.data?.shift?.branch !== o.branch) {
       setError(
-        new Error(
-          "Open a register shift for this branch before taking payment.",
-        ),
+        new Error(t("pos.openShiftForPayment")),
       );
       return;
     }
@@ -453,7 +449,7 @@ export function CashierPage() {
   }
   async function synchronize() {
     if (!online) {
-      setError(new Error("Connect to synchronize pending transactions."));
+      setError(new Error(t("pos.connectToSync")));
       return;
     }
     setBusy(true);
@@ -463,7 +459,12 @@ export function CashierPage() {
       client.invalidateQueries({ queryKey: ["pos-products"] });
       client.invalidateQueries({ queryKey: ["operations-bootstrap"] });
       notify(
-        `${result.synced} transactions synchronized${result.attention ? `; ${result.attention} need attention` : ""}.`,
+        result.attention
+          ? t("pos.syncedAttention", {
+              count: result.synced,
+              attention: result.attention,
+            })
+          : t("pos.synced", { count: result.synced }),
       );
     } catch (e) {
       setError(e);
@@ -488,9 +489,7 @@ export function CashierPage() {
     setError(undefined);
     try {
       if (!practice && o.setup.data.shift?.branch !== o.branch)
-        throw new Error(
-          "Open a register shift for this branch before completing a sale.",
-        );
+        throw new Error(t("pos.openShiftForSale"));
       const value = totals.value;
       // Send only canonical decimals the server accepts. A rejected payload is
       // otherwise queued and becomes an "attention" record after the cart clears.
@@ -500,27 +499,30 @@ export function CashierPage() {
           l.quantity,
           3,
           7,
-          `Quantity for ${l.product.name}`,
+          t("pos.quantityFor", { name: l.product.name }),
         ),
         discount: wireDecimal(
           l.discount,
           2,
           10,
-          `Discount for ${l.product.name}`,
+          t("pos.discountFor", { name: l.product.name }),
         ),
       }));
-      const cartDiscount = wireDecimal(discount, 2, 10, "Cart discount");
+      const cartDiscount = wireDecimal(
+        discount,
+        2,
+        10,
+        t("pos.cartDiscount"),
+      );
       payments = payments.map((p) => {
-        const amount = wireDecimal(p.amount, 2, 10, "Payment amount");
+        const amount = wireDecimal(p.amount, 2, 10, t("pos.paymentAmount"));
         if (p.method === "cash" || p.method === "credit")
           return { method: p.method, amount };
         const reference = (p.reference ?? "").trim();
         if (!reference)
-          throw new Error(
-            "External payments need a terminal or bank reference.",
-          );
+          throw new Error(t("pos.needsReference"));
         if (reference.length > 120)
-          throw new Error("Payment references must be at most 120 characters.");
+          throw new Error(t("pos.referenceTooLong"));
         return { method: p.method, amount, reference };
       });
       const zeroCashSale =
@@ -528,11 +530,11 @@ export function CashierPage() {
         payments.length === 1 &&
         payments[0].method === "cash";
       if (!zeroCashSale && payments.some((p) => scaled(p.amount) <= 0n))
-        throw new Error("Each payment amount must be greater than zero.");
+        throw new Error(t("pos.amountPositive"));
       let paid = 0n;
       for (const p of payments) paid += scaled(p.amount);
       if (paid < scaled(value.total))
-        throw new Error("The tendered amount is below the total.");
+        throw new Error(t("pos.belowTotal"));
       const onCredit = payments.some((p) => p.method === "credit");
       const approval = onCredit
         ? checkCredit({
@@ -548,12 +550,12 @@ export function CashierPage() {
           })
         : undefined;
       if (!online && payments.some((p) => p.method !== "cash"))
-        throw new Error("Only cash can be recorded offline in this milestone.");
+        throw new Error(t("pos.cashOnlyOffline"));
       const cash = payments
         .filter((p) => p.method === "cash")
         .reduce((a, p) => a + scaled(p.amount), 0n);
       if (paid - scaled(value.total) > cash)
-        throw new Error("Change must come from cash tender.");
+        throw new Error(t("pos.changeFromCash"));
       const id = crypto.randomUUID();
       const payload: SalePayload = {
         idempotency_key: id,
@@ -584,9 +586,7 @@ export function CashierPage() {
           sale = await ops<SaleDocument>("sales", json("POST", payload));
         } catch (e) {
           if (networkFailure(e))
-            throw new Error(
-              "The connection dropped before the server confirmed this credit sale. Nothing was saved on this device and the cart is kept. Press Complete sale again when you are back online; the retry reuses the same sale reference, so it cannot be recorded twice.",
-            );
+            throw new Error(t("pos.creditDropped"));
           throw e;
         }
         creditAttempt.current = null;
@@ -659,7 +659,7 @@ export function CashierPage() {
           payload,
           document: {
             ...document,
-            receipt_number: "PRACTICE · NO FINANCIAL RECORD",
+            receipt_number: t("pos.practiceReceiptNumber"),
           },
           status: "pending",
           createdAt: isoNow(),
@@ -669,15 +669,11 @@ export function CashierPage() {
         setDiscount("0.00");
         setCustomer(null);
         setDialog(null);
-        notify(
-          "Practice complete. No stock or financial transaction was written.",
-        );
+        notify(t("pos.practiceDone"));
         return;
       }
       if (!online && !o.setup.data.modules.offline_basic)
-        throw new Error(
-          "Offline checkout is not included or enabled for this business.",
-        );
+        throw new Error(t("pos.offlineNotEnabled"));
       if (!online) await readSnapshot(user, tenant, "operations");
       const saved = await persistSale(tenant, user, payload, document, cartKey);
       saleEpoch.current++;
@@ -776,19 +772,13 @@ export function CashierPage() {
   );
   if (o.setup.error) return <ErrorBox error={o.setup.error} />;
   if (checkoutLease.status === "checking")
-    return <Loading message="Preparing your cashier…" />;
+    return <Loading message={t("pos.preparing")} />;
   if (checkoutLease.status === "error")
     return (
       <div>
-        <ErrorBox
-          error={
-            new Error(
-              "We couldn’t check the cashier workspace lock. Retry before starting checkout.",
-            )
-          }
-        />
+        <ErrorBox error={new Error(t("pos.lockCheckFailed"))} />
         <button className="button secondary" onClick={checkoutLease.retry}>
-          Retry cashier check
+          {t("pos.retryLock")}
         </button>
       </div>
     );
@@ -798,8 +788,8 @@ export function CashierPage() {
         error={
           new Error(
             checkoutLease.supported
-              ? "Cashier is already open in another tab. Close that cashier tab; this workspace will open automatically."
-              : "This browser does not support the exclusive checkout lock. Use a current browser with Web Locks support to avoid duplicate sales across tabs.",
+              ? t("pos.otherTab")
+              : t("pos.noWebLocks"),
           )
         }
       />
@@ -808,7 +798,7 @@ export function CashierPage() {
   if (!o.setup.data?.branches.length)
     return (
       <ErrorBox
-        error={new Error("You do not have access to a cashier branch.")}
+        error={new Error(t("pos.noBranch"))}
       />
     );
   if (!ready) return error ? <ErrorBox error={error} /> : <Loading />;
@@ -818,11 +808,11 @@ export function CashierPage() {
     <>
       <div className="cart-heading">
         <h2>
-          Current sale <span>{cart.length}</span>
+          {t("pos.currentSale")} <span>{cart.length}</span>
         </h2>
         <button
           className="icon-button"
-          aria-label="Clear cart"
+          aria-label={t("pos.clearCart")}
           disabled={!cart.length}
           onClick={() => setDialog("new")}
         >
@@ -833,21 +823,27 @@ export function CashierPage() {
         className="customer-selector"
         aria-label={
           customer
-            ? `Customer ${customer.name}. Change customer`
-            : "Walk-in customer. Choose a customer"
+            ? t("pos.customerChange", { name: customer.name })
+            : t("pos.walkInChoose")
         }
         onClick={() => setDialog("customer")}
       >
         <span className="customer-selector-text">
           <span>
-            {customer
-              ? `${customer.name} · ${customer.price_tier}`
-              : "Walk-in customer"}
+            {customer ? (
+              <>
+                <bdi>{customer.name}</bdi> · {customer.price_tier}
+              </>
+            ) : (
+              t("pos.walkIn")
+            )}
           </span>
           {customer && creditLookup && creditInfo.enabled && (
             <small>
-              Khata {formatted(creditInfo.balance)} · available{" "}
-              {formatted(creditInfo.available)}
+              {t("pos.khataLine", {
+                balance: formatted(creditInfo.balance),
+                available: formatted(creditInfo.available),
+              })}
             </small>
           )}
         </span>
@@ -857,17 +853,19 @@ export function CashierPage() {
         {!cart.length ? (
           <div className="empty">
             <ScanBarcode size={36} />
-            <h3>Ready for the next customer.</h3>
-            <p>Scan a barcode or choose a product.</p>
+            <h3>{t("pos.readyNext")}</h3>
+            <p>{t("pos.scanOrChoose")}</p>
           </div>
         ) : (
           cart.map((l, i) => (
             <article className="cart-line" key={l.product.public_id}>
               <div className="row between">
-                <strong>{l.product.name}</strong>
+                <strong>
+                  <bdi>{l.product.name}</bdi>
+                </strong>
                 <button
                   className="icon-button"
-                  aria-label={`Remove ${l.product.name}`}
+                  aria-label={t("pos.remove", { name: l.product.name })}
                   onClick={() =>
                     setCart((items) =>
                       items.filter(
@@ -881,13 +879,16 @@ export function CashierPage() {
                 </button>
               </div>
               <small>
-                {l.product.sku} · {linePrice(l.product, customer?.price_tier)} /{" "}
-                {l.product.unit}
+                <bdi>{l.product.sku}</bdi> ·{" "}
+                <bdi>
+                  {linePrice(l.product, customer?.price_tier)} /{" "}
+                  {l.product.unit}
+                </bdi>
               </small>
               <div className="cart-line-bottom">
                 <div className="quantity-stepper">
                   <button
-                    aria-label={`Decrease ${l.product.name}`}
+                    aria-label={t("pos.decrease", { name: l.product.name })}
                     onClick={() =>
                       quantity(
                         l.product.public_id,
@@ -898,7 +899,10 @@ export function CashierPage() {
                     <Minus size={14} />
                   </button>
                   <input
-                    aria-label={`Quantity for ${l.product.name}`}
+                    aria-label={t("pos.quantityFor", {
+                      name: l.product.name,
+                    })}
+                    dir="ltr"
                     inputMode="decimal"
                     value={l.quantity}
                     onChange={(e) => {
@@ -927,7 +931,7 @@ export function CashierPage() {
                     }}
                   />
                   <button
-                    aria-label={`Increase ${l.product.name}`}
+                    aria-label={t("pos.increase", { name: l.product.name })}
                     onClick={() =>
                       quantity(
                         l.product.public_id,
@@ -938,13 +942,18 @@ export function CashierPage() {
                     <Plus size={14} />
                   </button>
                 </div>
-                <strong>{totals.value?.rows[i].total ?? "—"}</strong>
+                <strong>
+                  <bdi>{totals.value?.rows[i].total ?? "—"}</bdi>
+                </strong>
               </div>
               {o.permissions.includes("sales.discount") && (
                 <label className="line-discount">
-                  Discount
+                  {t("pos.discount")}
                   <input
-                    aria-label={`Discount for ${l.product.name}`}
+                    aria-label={t("pos.discountFor", {
+                      name: l.product.name,
+                    })}
+                    dir="ltr"
                     inputMode="decimal"
                     value={l.discount}
                     onChange={(e) => {
@@ -966,8 +975,8 @@ export function CashierPage() {
       </div>
       <div className={`cart-summary ${breakdown ? "breakdown-open" : ""}`}>
         <div className="summary-row">
-          <span>Marked subtotal</span>
-          <span>{totals.value?.subtotal ?? "—"}</span>
+          <span>{t("pos.subtotal")}</span>
+          <bdi>{totals.value?.subtotal ?? "—"}</bdi>
         </div>
         <div className="summary-row">
           <button
@@ -975,9 +984,9 @@ export function CashierPage() {
             disabled={!o.permissions.includes("sales.discount")}
             onClick={() => setDialog("discount")}
           >
-            Discounts
+            {t("pos.discounts")}
           </button>
-          <span>
+          <bdi>
             −
             {totals.value
               ? formatted(
@@ -985,15 +994,15 @@ export function CashierPage() {
                     scaled(totals.value.cart_discount),
                 )
               : "—"}
-          </span>
+          </bdi>
         </div>
         <div className="summary-row">
-          <span>Tax breakdown</span>
-          <span>{totals.value?.tax_total ?? "—"}</span>
+          <span>{t("pos.tax")}</span>
+          <bdi>{totals.value?.tax_total ?? "—"}</bdi>
         </div>
         <div className="cart-total">
           <strong>
-            Total <small>{o.business.tenant.currency}</small>
+            {t("pos.total")} <small>{o.business.tenant.currency}</small>
           </strong>
           <button
             type="button"
@@ -1001,9 +1010,11 @@ export function CashierPage() {
             aria-expanded={breakdown}
             onClick={() => setBreakdown((v) => !v)}
           >
-            {breakdown ? "Hide details" : "Details"}
+            {breakdown ? t("pos.hideDetails") : t("pos.details")}
           </button>
-          <strong>{totals.value?.total ?? "—"}</strong>
+          <strong>
+            <bdi>{totals.value?.total ?? "—"}</bdi>
+          </strong>
         </div>
         <ErrorBox error={totals.error} />
         <button
@@ -1012,7 +1023,7 @@ export function CashierPage() {
           onClick={showPayment}
         >
           <Wallet size={19} />
-          Take payment <kbd>{shortcuts.payment}</kbd>
+          {t("pos.takePayment")} <kbd>{shortcuts.payment}</kbd>
         </button>
         <div className="row between">
           <button
@@ -1021,11 +1032,11 @@ export function CashierPage() {
             onClick={() => setDialog("hold")}
           >
             <Pause size={15} />
-            Hold sale
+            {t("pos.holdSale")}
           </button>
           <button className="text-button" onClick={() => setDialog("held")}>
             <RotateCcw size={15} />
-            Held sales
+            {t("pos.heldSales")}
           </button>
         </div>
       </div>
@@ -1035,34 +1046,35 @@ export function CashierPage() {
     <div className={`cashier ${compact ? "cashier-compact" : ""}`}>
       <header className="cashier-toolbar">
         <div>
-          <span className="eyebrow">CASHIER WORKSPACE</span>
+          <span className="eyebrow">{t("pos.eyebrow")}</span>
           <h1>{o.business.tenant.name}</h1>
         </div>
         <div className="row cashier-tools">
           <span className={`status-pill ${online ? "" : "offline-pill"}`}>
-            {online ? "Online" : "Offline"} · {pending} pending
+            {online ? t("pos.online") : t("pos.offline")} ·{" "}
+            {t("pos.pendingCount", { count: pending })}
           </span>
           <button
             className="icon-button"
-            aria-label="Synchronize sales"
+            aria-label={t("pos.sync")}
             disabled={busy || !online}
             onClick={synchronize}
           >
             <RefreshCw size={18} />
           </button>
           <Link className="button secondary" to="/sync">
-            Sync issues
+            {t("pos.syncIssues")}
           </Link>
           <button
             className="icon-button"
-            aria-label="Cashier settings"
+            aria-label={t("pos.settings")}
             onClick={() => setDialog("settings")}
           >
             <Settings2 size={18} />
           </button>
           <button
             className="icon-button"
-            aria-label="Show shortcuts"
+            aria-label={t("pos.showShortcuts")}
             onClick={() => setDialog("guide")}
           >
             <Keyboard size={19} />
@@ -1071,7 +1083,7 @@ export function CashierPage() {
       </header>
       {practice && (
         <div className="alert">
-          PRACTICE MODE · No inventory or financial records will be written.
+          {t("pos.practiceBanner")}
         </div>
       )}
       <ErrorBox error={error} />
@@ -1085,14 +1097,15 @@ export function CashierPage() {
           disabled={!!cart.length || busy}
         />
         <button className="button secondary" onClick={() => setDialog("shift")}>
-          {shift?.branch === o.branch ? "Manage shift" : "Open register shift"}
+          {shift?.branch === o.branch
+            ? t("pos.manageShift")
+            : t("pos.openRegisterShift")}
         </button>
       </div>
       {!validShift && (
         <div className="alert">
           <Wallet size={18} />
-          Open a shift before completing a sale. Catalog search is available
-          now.
+          {t("pos.openShiftAlert")}
         </div>
       )}
       <div className="cashier-layout">
@@ -1109,28 +1122,30 @@ export function CashierPage() {
               ref={scanner}
               autoFocus
               data-scanner
-              aria-label="Scan barcode or search products"
+              aria-label={t("pos.scanLabel")}
               value={search}
               onChange={(e) => {
                 scanEdit.current++;
                 setSearch(e.target.value);
               }}
-              placeholder="Scan a barcode or search products…"
+              placeholder={t("pos.scanPlaceholder")}
               autoComplete="off"
               enterKeyHint="search"
             />
             <kbd>{shortcuts.search}</kbd>
             <button type="submit" className="button secondary">
-              Find
+              {t("pos.find")}
             </button>
           </form>
           <div className="pos-filters">
             <div className="tabs">
-              {[
-                ["all", "All products"],
-                ["favorites", "Favorites"],
-                ["recent", "Recent"],
-              ].map(([key, label]) => (
+              {(
+                [
+                  ["all", t("pos.allProducts")],
+                  ["favorites", t("pos.favorites")],
+                  ["recent", t("pos.recent")],
+                ] as const
+              ).map(([key, label]) => (
                 <button
                   key={key}
                   className={tab === key ? "active" : ""}
@@ -1141,11 +1156,11 @@ export function CashierPage() {
               ))}
             </div>
             <select
-              aria-label="Filter product category"
+              aria-label={t("pos.filterCategory")}
               value={category}
               onChange={(e) => setCategory(e.target.value)}
             >
-              <option value="">All categories</option>
+              <option value="">{t("pos.allCategories")}</option>
               {[
                 ...new Set(
                   (products.data ?? [])
@@ -1163,14 +1178,14 @@ export function CashierPage() {
           ) : !displayed.length ? (
             <div className="empty">
               <ShoppingBag size={32} />
-              <h3>No matching products.</h3>
+              <h3>{t("pos.noProducts")}</h3>
               <p>
                 {tab === "favorites"
-                  ? "Star a product to keep it close."
-                  : "Try another search, or add products in the catalog."}
+                  ? t("pos.starHint")
+                  : t("pos.tryAnother")}
               </p>
               <Link className="text-button" to="/catalog">
-                Open catalog
+                {t("pos.openCatalog")}
               </Link>
             </div>
           ) : (
@@ -1183,21 +1198,35 @@ export function CashierPage() {
                       name={p.name}
                       className="cashier-product-photo"
                     />
-                    <strong>{p.name}</strong>
-                    <small>{p.sku}</small>
+                    <strong>
+                      <bdi>{p.name}</bdi>
+                    </strong>
+                    <small>
+                      <bdi>{p.sku}</bdi>
+                    </small>
                     <span className="product-price">
-                      {o.business.tenant.currency}{" "}
-                      {linePrice(p, customer?.price_tier)}
+                      <bdi>
+                        {o.business.tenant.currency}{" "}
+                        {linePrice(p, customer?.price_tier)}
+                      </bdi>
                     </span>
                     <small>
                       {p.track_stock
-                        ? `${p.stock_quantity} ${p.unit} in stock`
-                        : "Non-stock service"}
+                        ? t("pos.inStock", {
+                            quantity: p.stock_quantity,
+                            unit: p.unit,
+                          })
+                        : t("pos.nonStock")}
                     </small>
                   </button>
                   <button
                     className={`favorite-button ${favoriteIds.includes(p.public_id) ? "selected" : ""}`}
-                    aria-label={`${favoriteIds.includes(p.public_id) ? "Unfavorite" : "Favorite"} ${p.name}`}
+                    aria-label={t(
+                      favoriteIds.includes(p.public_id)
+                        ? "pos.unfavorite"
+                        : "pos.favorite",
+                      { name: p.name },
+                    )}
                     onClick={() =>
                       setFavoriteIds((ids) =>
                         ids.includes(p.public_id)
@@ -1222,9 +1251,7 @@ export function CashierPage() {
                   const db = businessStore(tenant, user);
                   try {
                     if (await db.outbox.count())
-                      throw new Error(
-                        "Synchronize pending sales before refreshing the catalog.",
-                      );
+                      throw new Error(t("pos.syncBeforeCatalog"));
                   } finally {
                     db.close();
                   }
@@ -1233,10 +1260,11 @@ export function CashierPage() {
                     user,
                     o.branch,
                     o.warehouse,
-                    (count) => setCacheProgress(`${count} products cached…`),
+                    (count) =>
+                      setCacheProgress(t("pos.cachedProgress", { count })),
                   );
-                  setCacheProgress(`${count} products ready offline`);
-                  notify("Offline catalog refreshed.");
+                  setCacheProgress(t("pos.cachedReady", { count }));
+                  notify(t("pos.catalogRefreshed"));
                 } catch (e) {
                   setError(e);
                 } finally {
@@ -1245,12 +1273,9 @@ export function CashierPage() {
               }}
             >
               <CloudDownload size={16} />
-              Prepare offline catalog
+              {t("pos.prepareOffline")}
             </button>
-            <small>
-              {cacheProgress ||
-                "Cache this location while connected before working offline."}
-            </small>
+            <small>{cacheProgress || t("pos.cacheHint")}</small>
           </footer>
         </section>
         <aside className="cashier-cart">{cartView}</aside>
@@ -1260,16 +1285,18 @@ export function CashierPage() {
         onClick={() => setMobileCart(true)}
       >
         <ShoppingBag size={20} />
-        {cart.length} items
-        <span>
+        {t(cart.length === 1 ? "pos.items.one" : "pos.items.other", {
+          count: cart.length,
+        })}
+        <bdi>
           {o.business.tenant.currency} {totals.value?.total ?? "0.00"}
-        </span>
+        </bdi>
       </button>
       <Modal
         open={mobileCart}
         onOpenChange={setMobileCart}
-        title={`Current sale (${cart.length})`}
-        description="Review items and complete payment."
+        title={t("pos.currentSaleCount", { count: cart.length })}
+        description={t("pos.reviewItems")}
       >
         {cartView}
       </Modal>
@@ -1278,13 +1305,13 @@ export function CashierPage() {
         onOpenChange={(v) => {
           if (!v) setDialog(null);
         }}
-        title="Take payment"
+        title={t("pos.takePayment")}
         description={
           practice
-            ? "Practice only. No money or stock will be recorded."
+            ? t("pos.paymentDescPractice")
             : online
-              ? "Confirm funds received. External payments are recorded, never automatically authorized."
-              : "Offline cash sale. A durable local receipt will wait for server verification."
+              ? t("pos.paymentDescOnline")
+              : t("pos.paymentDescOffline")
         }
       >
         {totals.value && (
@@ -1305,13 +1332,14 @@ export function CashierPage() {
         onOpenChange={(v) => {
           if (!v) setDialog(null);
         }}
-        title="Cart discount"
-        description="Enter a fixed amount. Discount permission is enforced again by the server."
+        title={t("pos.cartDiscount")}
+        description={t("pos.cartDiscountDesc")}
       >
         <label>
-          Discount amount
+          {t("pos.discountAmount")}
           <input
             inputMode="decimal"
+            dir="ltr"
             value={discount}
             disabled={!o.permissions.includes("sales.discount")}
             onChange={(e) => {
@@ -1322,7 +1350,7 @@ export function CashierPage() {
         </label>
         <ErrorBox error={totals.error} />
         <button className="button full mt" onClick={() => setDialog(null)}>
-          Apply discount
+          {t("pos.applyDiscount")}
         </button>
       </Modal>
       <Modal
@@ -1330,8 +1358,8 @@ export function CashierPage() {
         onOpenChange={(v) => {
           if (!v) setDialog(null);
         }}
-        title="Choose a customer"
-        description="Walk-in sales do not require a profile."
+        title={t("pos.chooseCustomer")}
+        description={t("pos.walkInNoProfile")}
       >
         <CustomerLookup
           branch={o.branch}
@@ -1348,8 +1376,8 @@ export function CashierPage() {
         onOpenChange={(v) => {
           if (!v) setDialog(null);
         }}
-        title="Start a new sale?"
-        description="This clears the unsubmitted cart. Finalized and pending transactions are preserved."
+        title={t("pos.newSaleTitle")}
+        description={t("pos.newSaleDesc")}
       >
         <button
           className="button full mt"
@@ -1362,7 +1390,7 @@ export function CashierPage() {
             focusSearch();
           }}
         >
-          Clear cart and continue
+          {t("pos.clearAndContinue")}
         </button>
       </Modal>
       <Modal
@@ -1370,8 +1398,10 @@ export function CashierPage() {
         onOpenChange={(v) => {
           if (!v) setDialog(null);
         }}
-        title={dialog === "hold" ? "Hold this cart" : "Resume a held cart"}
-        description="Held carts do not reserve inventory or record money. Prices are checked again at checkout."
+        title={
+          dialog === "hold" ? t("pos.holdTitle") : t("pos.resumeTitle")
+        }
+        description={t("pos.holdDesc")}
       >
         <HeldCarts
           branch={o.branch}
@@ -1388,7 +1418,7 @@ export function CashierPage() {
             setCustomer(null);
             setDiscount("0.00");
             setDialog(null);
-            notify("Cart held.");
+            notify(t("pos.cartHeld"));
           }}
           onResume={(lines, c, d) => {
             saleEpoch.current++;
@@ -1404,8 +1434,8 @@ export function CashierPage() {
         onOpenChange={(v) => {
           if (!v) setDialog(null);
         }}
-        title="Quick calculator"
-        description="Exact decimal arithmetic, without changing the sale."
+        title={t("pos.calcTitle")}
+        description={t("pos.calcDesc")}
       >
         <Calculator />
       </Modal>
@@ -1414,15 +1444,15 @@ export function CashierPage() {
         onOpenChange={(v) => {
           if (!v) setDialog(null);
         }}
-        title="A quicker way to checkout"
-        description="Shortcuts work on the cashier screen and scanner field. Other form fields keep their usual keys."
+        title={t("pos.guideTitle")}
+        description={t("pos.guideDesc")}
       >
         <div ref={guideRef}>
-          <h2>Tech POS shortcut guide</h2>
+          <h2>{t("pos.guideHeading")}</h2>
           {(Object.entries(shortcuts) as [ShortcutAction, string][]).map(
             ([action, key]) => (
               <div className="detail-row" key={action}>
-                <span>{shortcutLabels[action]}</span>
+                <span>{t(`shortcut.${action}`)}</span>
                 <kbd>{key}</kbd>
               </div>
             ),
@@ -1439,7 +1469,7 @@ export function CashierPage() {
           }}
         >
           <Printer size={16} />
-          Print shortcut guide
+          {t("pos.printGuide")}
         </button>
       </Modal>
       <Modal
@@ -1447,8 +1477,8 @@ export function CashierPage() {
         onOpenChange={(v) => {
           if (!v) setDialog(null);
         }}
-        title="Make checkout yours"
-        description="Preferences are saved on this user’s device for this business."
+        title={t("pos.settingsTitle")}
+        description={t("pos.settingsDesc")}
       >
         <label className="check-label">
           <input
@@ -1456,7 +1486,7 @@ export function CashierPage() {
             checked={compact}
             onChange={(e) => setCompact(e.target.checked)}
           />
-          Compact, search-focused layout
+          {t("pos.compact")}
         </label>
         <label className="check-label">
           <input
@@ -1465,41 +1495,35 @@ export function CashierPage() {
             disabled={!!cart.length || busy}
             onChange={(e) => setPractice(e.target.checked)}
           />
-          Practice mode (start with an empty cart)
+          {t("pos.practiceMode")}
         </label>
         <label>
-          Receipt paper
+          {t("pos.receiptPaper")}
           <select
             value={printWidth}
             onChange={(e) => setPaperChoice(e.target.value as PaperWidth)}
           >
-            <option value="58">58mm thermal</option>
-            <option value="80">80mm thermal</option>
-            <option value="a4">A4 invoice</option>
+            <option value="58">{t("paper.58")}</option>
+            <option value="80">{t("paper.80")}</option>
+            <option value="a4">{t("paper.a4")}</option>
           </select>
           {!paperChoice && (
-            <small className="muted">
-              Using the business default from Receipt settings.
-            </small>
+            <small className="muted">{t("pos.paperDefault")}</small>
           )}
         </label>
-        <p className="muted">
-          Printing opens your browser’s printer dialog. Silent, USB, network,
-          drawer and Bluetooth printing need a supported bridge and verified
-          hardware.
-        </p>
+        <p className="muted">{t("pos.printingNote")}</p>
         <ShortcutEditor
           value={shortcuts}
           onSave={(v) => {
             setShortcuts(v);
-            notify("Shortcuts saved.");
+            notify(t("pos.shortcutsSaved"));
           }}
         />
         <button
           className="button secondary full mt"
           onClick={() => setDialog("walkthrough")}
         >
-          Replay quick walkthrough
+          {t("pos.replayWalkthrough")}
         </button>
       </Modal>
       <Modal
@@ -1507,8 +1531,8 @@ export function CashierPage() {
         onOpenChange={(v) => {
           if (!v) setDialog(null);
         }}
-        title={validShift ? "Register shift" : "Open your register"}
-        description="Opening float and cash movements are real register records."
+        title={validShift ? t("pos.shiftTitle") : t("pos.openRegisterTitle")}
+        description={t("pos.shiftDesc")}
       >
         <ShiftForm
           setup={o.setup.data}
@@ -1518,7 +1542,7 @@ export function CashierPage() {
           onSaved={() => {
             client.invalidateQueries({ queryKey: ["operations-bootstrap"] });
             setDialog(null);
-            notify("Register updated.");
+            notify(t("pos.registerUpdated"));
           }}
         />
       </Modal>
@@ -1527,8 +1551,8 @@ export function CashierPage() {
         onOpenChange={(v) => {
           if (!v) setDialog(null);
         }}
-        title="A quick start at the counter"
-        description="Four small habits make checkout faster."
+        title={t("pos.walkthroughTitle")}
+        description={t("pos.walkthroughDesc")}
       >
         <Walkthrough
           onDone={async () => {
@@ -1556,19 +1580,19 @@ export function CashierPage() {
         }}
         title={
           practice
-            ? "Practice complete"
+            ? t("pos.practiceComplete")
             : receipt?.status === "synced"
-              ? "Sale completed"
+              ? t("pos.saleCompleted")
               : receipt?.status === "attention"
-                ? "Sale needs review"
-                : "Sale saved locally"
+                ? t("pos.saleNeedsReview")
+                : t("pos.saleSavedLocally")
         }
         description={
           practice
-            ? "Practice receipt only. No sale, stock movement or payment was recorded."
+            ? t("pos.receiptDescPractice")
             : receipt?.status === "synced"
-              ? "Recorded once, with stock and payment history."
-              : "The local record is preserved. Synchronize and resolve any server conflicts before treating it as accepted."
+              ? t("pos.receiptDescSynced")
+              : t("pos.receiptDescLocal")
         }
       >
         {receipt && (
@@ -1591,7 +1615,7 @@ export function CashierPage() {
                 }}
               >
                 <Printer size={17} />
-                Print receipt
+                {t("pos.printReceipt")}
               </button>
               <button
                 className="button"
@@ -1601,7 +1625,7 @@ export function CashierPage() {
                   focusSearch();
                 }}
               >
-                Next customer
+                {t("pos.nextCustomer")}
                 <Check size={17} />
               </button>
             </div>
@@ -1642,39 +1666,28 @@ function checkCredit({
   overrideReason?: string;
 }): string | undefined {
   const creditRows = payments.filter((p) => p.method === "credit");
-  if (!online) throw new Error("Credit sales need a connection.");
-  if (practice)
-    throw new Error("Practice mode does not record credit. Use cash.");
-  if (!access.sell)
-    throw new Error(
-      "You do not have permission to sell on credit in this branch.",
-    );
-  if (!hasCustomer)
-    throw new Error("Choose the customer before selling on credit.");
-  if (creditRows.length !== 1)
-    throw new Error("Use a single credit (khata) line.");
-  if (!info.enabled)
-    throw new Error(
-      "Credit is not enabled for this customer. Set a credit limit in Customers first.",
-    );
+  if (!online) throw new Error(tr("pos.creditNeedsConnectionShort"));
+  if (practice) throw new Error(tr("pos.practiceNoCredit"));
+  if (!access.sell) throw new Error(tr("pos.noCreditPermission"));
+  if (!hasCustomer) throw new Error(tr("pos.creditChooseCustomerFirst"));
+  if (creditRows.length !== 1) throw new Error(tr("pos.singleCreditLine"));
+  if (!info.enabled) throw new Error(tr("pos.creditNotEnabled"));
   const onKhata = scaled(creditRows[0].amount);
   const others = payments
     .filter((p) => p.method !== "credit")
     .reduce((a, p) => a + scaled(p.amount), 0n);
   if (onKhata > scaled(total) - others)
-    throw new Error(
-      "Credit cannot be more than the amount still due. Credit never gives change.",
-    );
+    throw new Error(tr("pos.creditMoreThanDue"));
   if (onKhata <= info.available) return undefined;
   if (!access.manage)
     throw new Error(
-      `Over the credit limit. Available credit: ${currency} ${formatted(info.available)}. Ask a manager to raise the limit.`,
+      tr("pos.overLimit", {
+        amount: `${currency} ${formatted(info.available)}`,
+      }),
     );
   const reason = overrideReason?.trim() ?? "";
   if (reason.length < 5 || reason.length > 500)
-    throw new Error(
-      "Write an override reason of 5–500 characters to exceed the credit limit.",
-    );
+    throw new Error(tr("pos.overrideReasonNeeded"));
   return reason;
 }
 // Canonicalize a cashier-typed decimal ("5." -> "5.000") within the server's digit limits.
@@ -1686,7 +1699,7 @@ function wireDecimal(
 ) {
   const text = formatted(scaled(value || "0", precision), precision);
   if (text.startsWith("-") || text.split(".")[0].length > wholeDigits)
-    throw new Error(`${label} is outside the supported range.`);
+    throw new Error(tr("pos.outOfRange", { label }));
   return text;
 }
 function PaymentForm({
@@ -1709,6 +1722,7 @@ function PaymentForm({
   creditNote: string;
   onSubmit: (p: SalePayload["payments"], overrideReason?: string) => void;
 }) {
+  const { t } = useI18n();
   const [rows, setRows] = useState<SalePayload["payments"]>([
     { method: "cash", amount: total },
   ]);
@@ -1736,15 +1750,17 @@ function PaymentForm({
   const creditProblem = !hasCredit
     ? ""
     : !online || !credit
-      ? "Credit sales need a connection."
+      ? t("pos.creditNeedsConnectionShort")
       : creditRows > 1
-        ? "Use a single credit (khata) line."
+        ? t("pos.singleCreditLine")
         : !invalid && onKhata <= 0n
-          ? "Enter the amount to put on the khata."
+          ? t("pos.enterKhataAmount")
           : !invalid && change > 0n
-            ? "Credit never gives change. Lower the credit or the other amounts so they add up to the total exactly."
+            ? t("pos.creditNoChange")
             : overLimit && !credit.canOverride
-              ? `Over the credit limit. Available credit: ${currency} ${credit.available}. Ask a manager to raise the limit.`
+              ? t("pos.overLimit", {
+                  amount: `${currency} ${credit.available}`,
+                })
               : "";
   const blocked = !!creditProblem || (overLimit && !reasonOk);
   const putOnKhata = (amount: bigint) =>
@@ -1769,47 +1785,48 @@ function PaymentForm({
       }}
     >
       <div className="payment-amount">
-        {currency} {total}
+        <bdi>
+          {currency} {total}
+        </bdi>
       </div>
       <ErrorBox error={error} />
       {rows.map((row, i) => (
         <div className="tender-row" key={i}>
           <div className="form-grid">
             <label>
-              Payment method
+              {t("pos.paymentMethod")}
               <select
-                aria-label={`Payment method ${i + 1}`}
+                aria-label={t("pos.paymentMethodN", { n: i + 1 })}
                 value={row.method}
                 disabled={!online}
                 onChange={(e) =>
                   update(i, { method: e.target.value as typeof row.method })
                 }
               >
-                <option value="cash">Cash received</option>
-                <option value="external_card">
-                  External card terminal (manual record)
-                </option>
-                <option value="bank_transfer">
-                  Bank transfer (manual record)
-                </option>
+                <option value="cash">{t("pos.cashReceived")}</option>
+                <option value="external_card">{t("pos.cardManual")}</option>
+                <option value="bank_transfer">{t("pos.bankManual")}</option>
                 {(credit || row.method === "credit") && (
                   <option
                     value="credit"
                     disabled={!credit || (row.method !== "credit" && hasCredit)}
                   >
-                    Credit (khata)
+                    {methodText(t, "credit")}
                   </option>
                 )}
               </select>
             </label>
             <label>
-              {row.method === "credit" ? "Amount on khata" : "Amount received"}
+              {row.method === "credit"
+                ? t("pos.amountOnKhata")
+                : t("pos.amountReceived")}
               <input
                 aria-label={
                   row.method === "credit"
-                    ? `Amount on khata ${i + 1}`
-                    : `Amount received ${i + 1}`
+                    ? t("pos.amountOnKhataN", { n: i + 1 })
+                    : t("pos.amountReceivedN", { n: i + 1 })
                 }
+                dir="ltr"
                 autoFocus={i === 0}
                 required
                 inputMode="decimal"
@@ -1820,18 +1837,16 @@ function PaymentForm({
           </div>
           {row.method !== "cash" && row.method !== "credit" && (
             <label>
-              External transaction reference
+              {t("pos.externalRef")}
               <input
-                aria-label={`Transaction reference ${i + 1}`}
+                aria-label={t("pos.transactionRefN", { n: i + 1 })}
+                dir="ltr"
                 required
                 maxLength={120}
                 value={row.reference ?? ""}
                 onChange={(e) => update(i, { reference: e.target.value })}
               />
-              <small className="muted">
-                Confirm the transaction on the actual terminal or bank account.
-                Tech POS is recording it, not authorizing it.
-              </small>
+              <small className="muted">{t("pos.confirmExternal")}</small>
             </label>
           )}
           {rows.length > 1 && (
@@ -1842,7 +1857,7 @@ function PaymentForm({
                 setRows((items) => items.filter((_, j) => j !== i))
               }
             >
-              Remove payment
+              {t("pos.removePayment")}
             </button>
           )}
         </div>
@@ -1864,7 +1879,7 @@ function PaymentForm({
             className="button secondary"
             onClick={() => update(0, { amount: total })}
           >
-            Exact amount
+            {t("pos.exactAmount")}
           </button>
         </div>
       )}
@@ -1883,7 +1898,7 @@ function PaymentForm({
           ])
         }
       >
-        + Split payment
+        {t("pos.splitPayment")}
       </button>
       {credit && (
         <div className="credit-actions">
@@ -1892,7 +1907,7 @@ function PaymentForm({
             className="text-button"
             onClick={() => putOnKhata(scaled(total))}
           >
-            Full amount on khata
+            {t("pos.fullOnKhata")}
           </button>
           {!invalid && nonCredit > 0n && remaining > 0n && remaining !== onKhata && (
             <button
@@ -1900,11 +1915,15 @@ function PaymentForm({
               className="text-button"
               onClick={() => putOnKhata(remaining)}
             >
-              Rest on khata ({formatted(remaining)})
+              {t("pos.restOnKhata", { amount: formatted(remaining) })}
             </button>
           )}
           <small className="muted">
-            Khata {credit.balance} · available {currency} {credit.available}
+            {t("pos.khataAvailable", {
+              balance: credit.balance,
+              currency,
+              available: credit.available,
+            })}
           </small>
         </div>
       )}
@@ -1919,17 +1938,18 @@ function PaymentForm({
       {!creditProblem && overLimit && credit && (
         <div className="alert warn compact" role="status">
           <span>
-            Over the credit limit by {currency}{" "}
-            {formatted(onKhata - scaled(credit.available))}. Available credit:{" "}
-            {currency} {credit.available}. As a credit manager you can approve
-            it with a reason; the approval is audited.
+            {t("pos.overLimitBy", {
+              over: `${currency} ${formatted(onKhata - scaled(credit.available))}`,
+              available: `${currency} ${credit.available}`,
+            })}
           </span>
         </div>
       )}
       {!creditProblem && overLimit && credit?.canOverride && (
         <label>
-          Override reason (5–500 characters)
+          {t("pos.overrideReason")}
           <textarea
+            dir="auto"
             required
             minLength={5}
             maxLength={500}
@@ -1942,12 +1962,14 @@ function PaymentForm({
       <div className="payment-amount" role="status" aria-live="polite">
         <span>
           {change < 0n
-            ? "Still due"
+            ? t("pos.stillDue")
             : hasCredit
-              ? "Change due (cash only)"
-              : "Change due"}
+              ? t("pos.changeDueCash")
+              : t("pos.changeDue")}
         </span>
-        <strong>{formatted(change < 0n ? -change : change)}</strong>
+        <strong>
+          <bdi>{formatted(change < 0n ? -change : change)}</bdi>
+        </strong>
       </div>
       <button
         className="button full pay-button"
@@ -1955,9 +1977,9 @@ function PaymentForm({
       >
         {busy
           ? hasCredit
-            ? "Saving credit sale…"
-            : "Saving securely…"
-          : "Complete sale"}
+            ? t("pos.savingCredit")
+            : t("pos.saving")
+          : t("pos.completeSale")}
       </button>
     </form>
   );
@@ -1973,6 +1995,7 @@ function CustomerLookup({
   showCredit: boolean;
   onChoose: (c: Customer | null) => void;
 }) {
+  const { t } = useI18n();
   const [search, setSearch] = useState("");
   const [term, setTerm] = useState("");
   useEffect(() => {
@@ -1988,14 +2011,15 @@ function CustomerLookup({
   return (
     <>
       <button className="button secondary full" onClick={() => onChoose(null)}>
-        Continue as walk-in
+        {t("pos.continueWalkIn")}
       </button>
       {online ? (
         <>
           <label>
-            Customer name, phone or email
+            {t("pos.customerSearch")}
             <input
               autoFocus
+              dir="auto"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
@@ -2004,9 +2028,7 @@ function CustomerLookup({
           {customers.isPending ? (
             <Loading />
           ) : !customers.data?.data.length ? (
-            <p className="empty">
-              No matching customers. Profiles can be added from Customers.
-            </p>
+            <p className="empty">{t("pos.noCustomers")}</p>
           ) : (
             customers.data.data.map((c) => {
               const khata = creditState(c);
@@ -2017,12 +2039,18 @@ function CustomerLookup({
                   onClick={() => onChoose(c)}
                 >
                   <div>
-                    <strong>{c.name}</strong>
-                    <small>{c.phone ?? c.email ?? c.price_tier}</small>
+                    <strong>
+                      <bdi>{c.name}</bdi>
+                    </strong>
+                    <small>
+                      <bdi>{c.phone ?? c.email ?? c.price_tier}</bdi>
+                    </small>
                     {showCredit && khata.enabled && (
                       <small>
-                        Khata {formatted(khata.balance)} · available{" "}
-                        {formatted(khata.available)}
+                        {t("pos.khataLine", {
+                          balance: formatted(khata.balance),
+                          available: formatted(khata.available),
+                        })}
                       </small>
                     )}
                   </div>
@@ -2033,11 +2061,7 @@ function CustomerLookup({
           )}
         </>
       ) : (
-        <p className="muted mt">
-          Offline lookup does not cache customer personal information in this
-          milestone. Use walk-in checkout or a customer already attached to your
-          saved cart.
-        </p>
+        <p className="muted mt">{t("pos.offlineCustomers")}</p>
       )}
     </>
   );
@@ -2069,6 +2093,7 @@ function HeldCarts({
     discount: string,
   ) => void;
 }) {
+  const { t } = useI18n();
   const [name, setName] = useState("");
   const [items, setItems] = useState<
     {
@@ -2100,7 +2125,7 @@ function HeldCarts({
           "held-sales",
           json("POST", {
             branch,
-            name: name || "Held sale",
+            name: name || t("pos.heldDefaultName"),
             payload: {
               lines: cart.map((l) => ({
                 product: l.product.public_id,
@@ -2108,17 +2133,22 @@ function HeldCarts({
                   l.quantity,
                   3,
                   7,
-                  `Quantity for ${l.product.name}`,
+                  t("pos.quantityFor", { name: l.product.name }),
                 ),
                 discount: wireDecimal(
                   l.discount,
                   2,
                   10,
-                  `Discount for ${l.product.name}`,
+                  t("pos.discountFor", { name: l.product.name }),
                 ),
               })),
               customer: customer?.public_id ?? null,
-              cart_discount: wireDecimal(discount, 2, 10, "Cart discount"),
+              cart_discount: wireDecimal(
+                discount,
+                2,
+                10,
+                t("pos.cartDiscount"),
+              ),
             },
           }),
         );
@@ -2128,7 +2158,7 @@ function HeldCarts({
       try {
         await db.carts.put({
           key: `held:${branch}:${id}`,
-          name: name || "Held sale",
+          name: name || t("pos.heldDefaultName"),
           lines: cart,
           customer,
           discount,
@@ -2147,7 +2177,7 @@ function HeldCarts({
   async function resume(item: (typeof items)[number]) {
     if (cart.length) {
       setError(
-        new Error("Hold or clear the current cart before resuming another."),
+        new Error(t("pos.resumeFirst")),
       );
       return;
     }
@@ -2181,45 +2211,62 @@ function HeldCarts({
           }}
         >
           <label>
-            Cart label
+            {t("pos.cartLabel")}
             <input
+              dir="auto"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="Customer or counter reference"
+              placeholder={t("pos.cartLabelPlaceholder")}
               maxLength={100}
             />
           </label>
           <p className="muted">
-            {cart.length} items. Saved on this device
-            {online ? " and as your server draft" : ""}.
+            {t(online ? "pos.holdSavedServer" : "pos.holdSavedDevice", {
+              items: t(
+                cart.length === 1 ? "pos.items.one" : "pos.items.other",
+                { count: cart.length },
+              ),
+            })}
           </p>
           <button className="button full mt" disabled={busy || !cart.length}>
-            Hold cart
+            {t("pos.holdCart")}
           </button>
         </form>
       ) : items.length ? (
         items.map((item) => (
           <div className="list-row" key={item.key}>
             <div>
-              <strong>{item.name ?? "Held sale"}</strong>
-              <small>{item.lines.length} items · this device</small>
+              <strong>
+                <bdi>{item.name ?? t("pos.heldDefaultName")}</bdi>
+              </strong>
+              <small>
+                {t("pos.heldItemsDevice", {
+                  items: t(
+                    item.lines.length === 1
+                      ? "pos.items.one"
+                      : "pos.items.other",
+                    { count: item.lines.length },
+                  ),
+                })}
+              </small>
             </div>
             <button
               className="button secondary"
               disabled={busy || !!cart.length}
               onClick={() => resume(item)}
             >
-              Resume
+              {t("pos.resume")}
             </button>
           </div>
         ))
       ) : (
-        <p className="empty">No held carts on this device for this branch.</p>
+        <p className="empty">{t("pos.noHeld")}</p>
       )}
     </>
   );
 }
 function Calculator() {
+  const { t } = useI18n();
   const [a, setA] = useState("");
   const [b, setB] = useState("");
   const [operation, setOperation] = useState("+");
@@ -2227,8 +2274,7 @@ function Calculator() {
   try {
     const x = scaled(a);
     const y = scaled(b);
-    if (operation === "÷" && y === 0n)
-      throw new Error("Cannot divide by zero.");
+    if (operation === "÷" && y === 0n) throw new Error(t("pos.divideZero"));
     result = formatted(
       operation === "+"
         ? x + y
@@ -2241,20 +2287,21 @@ function Calculator() {
               : 0n,
     );
   } catch (e) {
-    result = e instanceof Error ? e.message : "Invalid amount.";
+    result = e instanceof Error ? e.message : t("pos.invalidAmount");
   }
   return (
     <>
       <label>
-        First amount
+        {t("pos.firstAmount")}
         <input
           inputMode="decimal"
+          dir="ltr"
           value={a}
           onChange={(e) => setA(e.target.value)}
         />
       </label>
       <label>
-        Operation
+        {t("pos.operation")}
         <select
           value={operation}
           onChange={(e) => setOperation(e.target.value)}
@@ -2265,15 +2312,16 @@ function Calculator() {
         </select>
       </label>
       <label>
-        Second amount
+        {t("pos.secondAmount")}
         <input
           inputMode="decimal"
+          dir="ltr"
           value={b}
           onChange={(e) => setB(e.target.value)}
         />
       </label>
       <p className="payment-amount" role="status">
-        {result}
+        <bdi>{result}</bdi>
       </p>
     </>
   );
@@ -2285,16 +2333,24 @@ function ShortcutEditor({
   value: ShortcutMap;
   onSave: (v: ShortcutMap) => void;
 }) {
+  const { t } = useI18n();
   const [draft, setDraft] = useState(value);
-  const error = validShortcuts(draft);
+  const invalid = validShortcuts(draft);
+  // lib/shortcuts reports English text; show the cashier's language instead.
+  const error = !invalid
+    ? null
+    : new Set(Object.values(draft)).size !== Object.values(draft).length
+      ? t("pos.shortcutDuplicate")
+      : t("pos.shortcutInvalid");
   return (
     <details className="mt">
-      <summary>Customize shortcuts</summary>
+      <summary>{t("pos.customizeShortcuts")}</summary>
       {(Object.entries(draft) as [ShortcutAction, string][]).map(
         ([action, key]) => (
           <label key={action}>
-            {shortcutLabels[action]}
+            {t(`shortcut.${action}`)}
             <input
+              dir="ltr"
               value={key}
               onChange={(e) => setDraft({ ...draft, [action]: e.target.value })}
             />
@@ -2307,41 +2363,30 @@ function ShortcutEditor({
         disabled={!!error}
         onClick={() => onSave(draft)}
       >
-        Save shortcut mapping
+        {t("pos.saveShortcuts")}
       </button>
     </details>
   );
 }
 function Walkthrough({ onDone }: { onDone: () => void }) {
+  const { t } = useI18n();
   const [step, setStep] = useState(0);
-  const steps = [
-    [
-      "Scan without clicking",
-      "Keep focus in the barcode field. Press Enter after a USB scanner scan. Text searches update after a short pause.",
-    ],
-    [
-      "Keep the cart clear",
-      "Adjust quantities or permitted discounts. Hold a cart before serving another customer. Held carts do not reserve stock.",
-    ],
-    [
-      "Receive payment deliberately",
-      "Open a shift, enter cash received, check change, then complete once. Manual card or bank records require an external reference.",
-    ],
-    [
-      "Watch connection and sync",
-      "Prepare the catalog online. Offline cash receipts stay local until the server accepts them. Pending records block sign-out to prevent loss.",
-    ],
+  const steps: [MessageKey, MessageKey][] = [
+    ["pos.walk1Title", "pos.walk1Body"],
+    ["pos.walk2Title", "pos.walk2Body"],
+    ["pos.walk3Title", "pos.walk3Body"],
+    ["pos.walk4Title", "pos.walk4Body"],
   ];
   return (
     <>
       <p className="eyebrow">
-        {step + 1} OF {steps.length}
+        {t("pos.stepOf", { step: step + 1, total: steps.length })}
       </p>
-      <h3>{steps[step][0]}</h3>
-      <p className="muted mt">{steps[step][1]}</p>
+      <h3>{t(steps[step][0])}</h3>
+      <p className="muted mt">{t(steps[step][1])}</p>
       <div className="row between mt">
         <button className="text-button" onClick={onDone}>
-          Skip walkthrough
+          {t("pos.skipWalkthrough")}
         </button>
         <button
           className="button"
@@ -2349,7 +2394,7 @@ function Walkthrough({ onDone }: { onDone: () => void }) {
             step === steps.length - 1 ? onDone() : setStep(step + 1)
           }
         >
-          {step === steps.length - 1 ? "Ready to begin" : "Next tip"}
+          {step === steps.length - 1 ? t("pos.readyToBegin") : t("pos.nextTip")}
         </button>
       </div>
     </>
@@ -2368,6 +2413,7 @@ function ShiftForm({
   pending: number;
   onSaved: () => void;
 }) {
+  const { t } = useI18n();
   const [register, setRegister] = useState(
     setup.registers.find((r) => r.branch === branch)?.public_id ?? "",
   );
@@ -2384,9 +2430,7 @@ function ShiftForm({
     setError(undefined);
     try {
       if (!online)
-        throw new Error(
-          "Register opening, cash movements and shift closing need a connection.",
-        );
+        throw new Error(t("pos.shiftNeedsConnection"));
       if (!shift)
         await ops(
           "shifts",
@@ -2399,9 +2443,7 @@ function ShiftForm({
         );
       else if (action === "close") {
         if (pending)
-          throw new Error(
-            "Synchronize all pending transactions before closing this shift.",
-          );
+          throw new Error(t("pos.syncBeforeClose"));
         await ops(
           `shifts/${shift.public_id}/close`,
           json("POST", {
@@ -2433,12 +2475,12 @@ function ShiftForm({
       {shift ? (
         <>
           <p className="muted">
-            Opening float: {shift.opening_float}
+            {t("pos.openingFloatValue", { amount: shift.opening_float })}
             <br />
-            Expected cash: {shift.expected_cash}
+            {t("pos.expectedCash", { amount: shift.expected_cash })}
           </p>
           <label>
-            Action
+            {t("pos.action")}
             <select
               value={action}
               onChange={(e) => {
@@ -2446,24 +2488,24 @@ function ShiftForm({
                 setAmount("0.00");
               }}
             >
-              <option value="cash">Record cash movement</option>
-              <option value="close">Close and reconcile shift</option>
+              <option value="cash">{t("pos.recordCashMovement")}</option>
+              <option value="close">{t("pos.closeReconcile")}</option>
             </select>
           </label>
           {action === "cash" && (
             <label>
-              Movement
+              {t("pos.movement")}
               <select value={type} onChange={(e) => setType(e.target.value)}>
-                <option value="cash_in">Cash in</option>
-                <option value="cash_out">Cash out</option>
-                <option value="cash_expense">Cash expense</option>
+                <option value="cash_in">{t("pos.cashIn")}</option>
+                <option value="cash_out">{t("pos.cashOut")}</option>
+                <option value="cash_expense">{t("pos.cashExpense")}</option>
               </select>
             </label>
           )}
         </>
       ) : (
         <label>
-          Register
+          {t("pos.register")}
           <select
             value={register}
             onChange={(e) => setRegister(e.target.value)}
@@ -2480,21 +2522,23 @@ function ShiftForm({
       )}
       <label>
         {!shift
-          ? "Opening float"
+          ? t("pos.openingFloat")
           : action === "close"
-            ? "Actual counted cash"
-            : "Cash amount"}
+            ? t("pos.actualCash")
+            : t("pos.cashAmount")}
         <input
           required
           inputMode="decimal"
+          dir="ltr"
           value={amount}
           onChange={(e) => setAmount(e.target.value)}
         />
       </label>
       {shift && (
         <label>
-          {action === "close" ? "Closing note" : "Reason"}
+          {action === "close" ? t("pos.closingNote") : t("pos.reason")}
           <input
+            dir="auto"
             value={reason}
             required={action === "cash"}
             minLength={action === "cash" ? 3 : 0}
@@ -2508,10 +2552,10 @@ function ShiftForm({
         disabled={busy || !online || (!shift && !register)}
       >
         {!shift
-          ? "Open shift"
+          ? t("pos.openShift")
           : action === "close"
-            ? "Close shift"
-            : "Record cash movement"}
+            ? t("pos.closeShift")
+            : t("pos.recordCashMovement")}
       </button>
     </form>
   );

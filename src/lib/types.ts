@@ -5,6 +5,8 @@ export type User = {
   is_superadmin: boolean;
   platform_access?: boolean;
   email_verified_at: string | null;
+  /** UI language chosen by this user; null/absent = follow the business default. */
+  locale?: string | null;
 };
 export type Membership = {
   public_id: string;

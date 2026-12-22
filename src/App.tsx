@@ -137,6 +137,10 @@ import type { OpsSetup } from "./lib/operations";
 import { SUPPLIER_KEYS } from "./lib/purchasing";
 import type { Business, Me } from "./lib/types";
 import { ErrorBox, Loading, Modal, PageTitle } from "./components/ui";
+import { LanguageToggle } from "./components/LanguageSwitcher";
+import { I18nProvider } from "./i18n";
+import { translate, useI18n } from "./i18n/core";
+import type { MessageKey } from "./i18n/core";
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
@@ -158,72 +162,73 @@ export const useWorkspace = () => {
 // is on and the member holds one of the keys (business-wide or in any branch).
 const nav: {
   to: string;
-  name: string;
+  name: MessageKey;
   icon: typeof LayoutDashboard;
   permission?: string;
   module?: "suppliers" | "purchases" | "inventory";
   anyOf?: readonly string[];
 }[] = [
-  { to: "/", name: "Overview", icon: LayoutDashboard },
-  { to: "/pos", name: "Cashier", icon: ScanBarcode },
-  { to: "/catalog", name: "Product catalog", icon: Package },
-  { to: "/inventory", name: "Stock movements", icon: ClipboardList },
+  { to: "/", name: "nav.overview", icon: LayoutDashboard },
+  { to: "/pos", name: "nav.cashier", icon: ScanBarcode },
+  { to: "/catalog", name: "nav.catalog", icon: Package },
+  { to: "/inventory", name: "nav.inventory", icon: ClipboardList },
   {
     to: "/stock-counts",
-    name: "Stock count",
+    name: "nav.stockCounts",
     icon: ClipboardCheck,
     module: "inventory",
     anyOf: ["inventory.count", "inventory.adjust"],
   },
-  { to: "/customers", name: "Customers", icon: Users },
+  { to: "/customers", name: "nav.customers", icon: Users },
   {
     to: "/suppliers",
-    name: "Suppliers",
+    name: "nav.suppliers",
     icon: Truck,
     module: "suppliers",
     anyOf: SUPPLIER_KEYS,
   },
   {
     to: "/purchasing",
-    name: "Purchasing",
+    name: "nav.purchasing",
     icon: PackagePlus,
     module: "purchases",
     anyOf: ["purchases.create", "purchases.receive"],
   },
-  { to: "/sales", name: "Sales & cash returns", icon: ReceiptText },
-  { to: "/reports", name: "Sales summary", icon: ChartColumn },
-  { to: "/intelligence", name: "Built-in intelligence", icon: Lightbulb },
-  { to: "/sync", name: "Sync & local receipts", icon: RefreshCw },
+  { to: "/sales", name: "nav.sales", icon: ReceiptText },
+  { to: "/reports", name: "nav.reports", icon: ChartColumn },
+  { to: "/intelligence", name: "nav.intelligence", icon: Lightbulb },
+  { to: "/sync", name: "nav.sync", icon: RefreshCw },
   {
     to: "/onboarding",
-    name: "Business setup",
+    name: "nav.onboarding",
     icon: Sparkles,
     permission: "onboarding.manage",
   },
-  { to: "/settings", name: "Settings", icon: SlidersHorizontal },
-  { to: "/modules", name: "Modules", icon: SlidersHorizontal },
-  { to: "/labels", name: "Language & labels", icon: Languages },
+  { to: "/settings", name: "nav.settings", icon: SlidersHorizontal },
+  { to: "/modules", name: "nav.modules", icon: SlidersHorizontal },
+  { to: "/labels", name: "nav.labels", icon: Languages },
   {
     to: "/roles",
-    name: "Roles & permissions",
+    name: "nav.roles",
     icon: Users,
     permission: "roles.manage",
   },
   {
     to: "/team",
-    name: "Team members",
+    name: "nav.team",
     icon: Users,
     permission: "employees.view",
   },
-  { to: "/account", name: "Account security", icon: Shield },
+  { to: "/account", name: "nav.account", icon: Shield },
   {
     to: "/subscription",
-    name: "Subscription",
+    name: "nav.subscription",
     icon: CreditCard,
     permission: "subscriptions.view",
   },
 ];
 function Shell() {
+  const { t } = useI18n();
   const location = useLocation();
   const me = useQuery({
     queryKey: ["me"],
@@ -324,7 +329,7 @@ function Shell() {
       await api("business/switch", json("POST", {}));
       navigate("/");
     } catch (e) {
-      notify(e instanceof Error ? e.message : "Could not switch business.");
+      notify(e instanceof Error ? e.message : t("shell.switchFailed"));
     }
   }
   async function logout() {
@@ -363,7 +368,7 @@ function Shell() {
       <main className="standalone">
         <ErrorBox error={me.error} />
         <button className="button" onClick={() => me.refetch()}>
-          Try again
+          {t("common.tryAgain")}
         </button>
       </main>
     );
@@ -374,10 +379,10 @@ function Shell() {
     return (
       <main className="standalone">
         <ErrorBox error={logoutError} />
-        <h1>No active business membership</h1>
-        <p>Contact your business owner to restore access.</p>
+        <h1>{t("shell.noMembership")}</h1>
+        <p>{t("shell.noMembershipHelp")}</p>
         <button className="button" onClick={logout}>
-          Sign out
+          {t("shell.signOut")}
         </button>
       </main>
     );
@@ -396,18 +401,28 @@ function Shell() {
         business.data.permissions.includes(n.permission)) &&
       (!n.module || moduleVisible(n.module, n.anyOf ?? [])),
   );
+  // Match the page name in the current language and in English, so either works.
+  const term = search.trim().toLowerCase();
+  const matches = visibleNav.filter(
+    (n) =>
+      t(n.name).toLowerCase().includes(term) ||
+      translate("en", n.name).toLowerCase().includes(term),
+  );
   const menu = (
     <>
       <Link to="/" className="brand">
         <span className="brand-mark">
           T<span>•</span>
         </span>
-        tech<span className="brand-light">pos</span>
+        {/* Brand wordmark stays one left-to-right word in RTL layouts. */}
+        <span dir="ltr">
+          tech<span className="brand-light">pos</span>
+        </span>
       </Link>
       <div className="business-select">
-        <label>YOUR BUSINESS</label>
+        <label>{t("shell.yourBusinessCaption")}</label>
         <select
-          aria-label="Your business"
+          aria-label={t("shell.yourBusiness")}
           value={tenant}
           onChange={(e) => switchTenant(e.target.value)}
         >
@@ -418,8 +433,8 @@ function Shell() {
           ))}
         </select>
       </div>
-      <p className="nav-caption">WORKSPACE</p>
-      <nav aria-label="Main navigation">
+      <p className="nav-caption">{t("shell.workspaceCaption")}</p>
+      <nav aria-label={t("shell.mainNav")}>
         {visibleNav.map((n) => (
           <NavLink
             key={n.to}
@@ -428,13 +443,13 @@ function Shell() {
             onClick={() => setMobile(false)}
           >
             <n.icon size={19} />
-            {n.name}
+            {t(n.name)}
           </NavLink>
         ))}
         {(me.data.user.is_superadmin || me.data.user.platform_access) && (
           <NavLink to="/platform" onClick={() => setMobile(false)}>
             <Shield size={19} />
-            Platform administration
+            {t("nav.platform")}
           </NavLink>
         )}
       </nav>
@@ -442,9 +457,17 @@ function Shell() {
         <span className="avatar">{me.data.user.name.slice(0, 1)}</span>
         <div>
           <strong>{me.data.user.name}</strong>
-          <small>{business.data?.plan.name ?? "Your"} plan</small>
+          <small>
+            {business.data
+              ? t("shell.plan", { plan: business.data.plan.name })
+              : t("shell.yourPlan")}
+          </small>
         </div>
-        <button className="icon-button" aria-label="Sign out" onClick={logout}>
+        <button
+          className="icon-button"
+          aria-label={t("shell.signOut")}
+          onClick={logout}
+        >
           <LogOut size={18} />
         </button>
       </div>
@@ -453,14 +476,14 @@ function Shell() {
   return (
     <div className="app-layout">
       <a href="#main-content" className="skip-link">
-        Skip to content
+        {t("shell.skip")}
       </a>
       <aside className="sidebar">{menu}</aside>
       <Modal
         open={mobile}
         onOpenChange={setMobile}
-        title="Your workspace"
-        description="Navigate your business workspace."
+        title={t("shell.mobileTitle")}
+        description={t("shell.mobileDesc")}
       >
         {menu}
       </Modal>
@@ -468,7 +491,7 @@ function Shell() {
         <header className="topbar">
           <button
             className="icon-button mobile-menu"
-            aria-label="Open navigation"
+            aria-label={t("shell.openNav")}
             onClick={() => setMobile(true)}
           >
             <Menu />
@@ -476,26 +499,20 @@ function Shell() {
           <div className="global-search">
             <Search size={18} />
             <input
-              aria-label="Search workspace pages"
-              placeholder="Find your way around…"
+              aria-label={t("shell.searchLabel")}
+              placeholder={t("shell.searchPlaceholder")}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
             {search && (
               <div className="search-results">
-                {visibleNav
-                  .filter((n) =>
-                    n.name.toLowerCase().includes(search.toLowerCase()),
-                  )
-                  .map((n) => (
-                    <Link key={n.to} to={n.to} onClick={() => setSearch("")}>
-                      {n.name}
-                      <ChevronRight size={14} />
-                    </Link>
-                  ))}
-                {!visibleNav.some((n) =>
-                  n.name.toLowerCase().includes(search.toLowerCase()),
-                ) && <p>No matching pages.</p>}
+                {matches.map((n) => (
+                  <Link key={n.to} to={n.to} onClick={() => setSearch("")}>
+                    {t(n.name)}
+                    <ChevronRight size={14} className="flip-rtl" />
+                  </Link>
+                ))}
+                {!matches.length && <p>{t("shell.noMatch")}</p>}
               </div>
             )}
           </div>
@@ -503,13 +520,15 @@ function Shell() {
             <span className={`connection ${online ? "" : "is-offline"}`}>
               {online ? <Wifi size={15} /> : <WifiOff size={15} />}
               <span>
-                {online ? "Connected" : "Offline"} · {pending} queued
+                {online ? t("shell.connected") : t("shell.offline")} ·{" "}
+                {t("shell.queued", { count: pending })}
               </span>
             </span>
+            <LanguageToggle />
             <button
               className="icon-button"
               onClick={() => setDark(!dark)}
-              aria-label={dark ? "Use light theme" : "Use dark theme"}
+              aria-label={dark ? t("shell.lightTheme") : t("shell.darkTheme")}
             >
               {dark ? <Sun size={19} /> : <Moon size={19} />}
             </button>
@@ -520,10 +539,7 @@ function Shell() {
           {!me.data.user.email_verified_at && (
             <div className="alert">
               <Bell size={18} />
-              <span>
-                Verify your email to add products, use checkout and manage
-                payments.
-              </span>
+              <span>{t("shell.verifyEmail")}</span>
               <button
                 className="text-button"
                 onClick={() =>
@@ -535,7 +551,7 @@ function Shell() {
                     .catch((e) => notify(e.message))
                 }
               >
-                Resend link
+                {t("shell.resend")}
               </button>
             </div>
           )}
@@ -545,7 +561,7 @@ function Shell() {
             <>
               <ErrorBox error={business.error} />
               <button className="button" onClick={() => business.refetch()}>
-                Retry
+                {t("common.retry")}
               </button>
             </>
           ) : (
@@ -559,47 +575,48 @@ function Shell() {
           )}
         </main>
         <footer className="app-footer">
-          <span>Tech POS · A little more organized, every day.</span>
-          <span>Check pending transactions before closing your shift.</span>
+          <span>{t("shell.footerTagline")}</span>
+          <span>{t("shell.footerHint")}</span>
         </footer>
       </div>
     </div>
   );
 }
 function Overview() {
+  const { t } = useI18n();
   const { me, business } = useWorkspace();
   const canSetup = business.permissions.includes("onboarding.manage");
   return (
     <>
       <PageTitle
-        eyebrow="A GOOD DAY TO GROW"
-        title={`Hello, ${me.user.name.split(" ")[0]}.`}
-        description="Here’s where your business stands. Let’s take the next step together."
+        eyebrow={t("overview.eyebrow")}
+        title={t("overview.hello", { name: me.user.name.split(" ")[0] })}
+        description={t("overview.description")}
         action={
           canSetup && (
             <Link to="/onboarding" className="button">
               <Sparkles size={17} />
-              Personalize workspace
+              {t("overview.personalize")}
             </Link>
           )
         }
       />
       <div className="welcome-panel">
         <div>
-          <span className="badge">YOUR BUSINESS, CONNECTED</span>
+          <span className="badge">{t("overview.badge")}</span>
           <h2>
-            Make space for
+            {t("overview.headline1")}
             <br />
-            what comes next.
+            {t("overview.headline2")}
           </h2>
           <p>
-            Start with the essentials. Shape your workspace
-            <br className="desktop-only" /> around the way you work.
+            {t("overview.lead1")}
+            <br className="desktop-only" /> {t("overview.lead2")}
           </p>
           {canSetup && (
             <Link to="/onboarding" className="button white">
-              Continue business setup
-              <ArrowUpRight size={17} />
+              {t("overview.continueSetup")}
+              <ArrowUpRight size={17} className="flip-rtl" />
             </Link>
           )}
         </div>
@@ -609,11 +626,11 @@ function Overview() {
           </div>
           <div className="art-line">
             <CheckCircle2 />
-            Your workspace is ready
+            {t("overview.artReady")}
           </div>
           <div className="art-line">
             <Shield />
-            Your data stays in your business
+            {t("overview.artData")}
           </div>
         </div>
       </div>
@@ -621,50 +638,61 @@ function Overview() {
       <SetupChecklist />
       <div className="stats-grid mt">
         <article className="stat">
-          <span>Current plan</span>
+          <span>{t("overview.currentPlan")}</span>
           <strong>{business.plan.name}</strong>
           <small>
-            PKR {Number(business.plan.prices[0]?.amount ?? 0).toLocaleString()}{" "}
-            / month
+            <bdi>
+              {t("overview.perMonth", {
+                amount: Number(
+                  business.plan.prices[0]?.amount ?? 0,
+                ).toLocaleString("en-PK"),
+              })}
+            </bdi>
           </small>
         </article>
         <article className="stat">
-          <span>Business locations</span>
+          <span>{t("overview.locations")}</span>
           <strong>
             {business.branches.length.toString().padStart(2, "0")}
           </strong>
-          <small>of {business.plan.limits.branches} available branches</small>
+          <small>
+            {t("overview.ofBranches", {
+              limit: business.plan.limits.branches,
+            })}
+          </small>
         </article>
         <article className="stat">
-          <span>Business time zone</span>
-          <strong className="stat-small">{business.tenant.timezone}</strong>
-          <small>Activity is stored securely in UTC</small>
+          <span>{t("overview.timezone")}</span>
+          <strong className="stat-small">
+            <bdi>{business.tenant.timezone}</bdi>
+          </strong>
+          <small>{t("overview.utc")}</small>
         </article>
       </div>
       <div className="section-heading">
-        <h2>Your next steps</h2>
-        <span className="muted">A workspace that fits you</span>
+        <h2>{t("overview.nextSteps")}</h2>
+        <span className="muted">{t("overview.fits")}</span>
       </div>
       <div className="cards-grid">
         {[
           {
             to: "/modules",
             icon: SlidersHorizontal,
-            title: "Choose your modules",
-            body: "Explore the capabilities included in your plan.",
+            title: t("overview.modulesTitle"),
+            body: t("overview.modulesBody"),
           },
           {
             to: "/roles",
             icon: Users,
-            title: "Set clear permissions",
-            body: "Give your team the right access for their role.",
+            title: t("overview.rolesTitle"),
+            body: t("overview.rolesBody"),
             permission: "roles.manage",
           },
           {
             to: "/labels",
             icon: Languages,
-            title: "Make it sound like you",
-            body: "Customize the words your business uses.",
+            title: t("overview.labelsTitle"),
+            body: t("overview.labelsBody"),
           },
         ]
           .filter(
@@ -676,8 +704,8 @@ function Overview() {
               <h3>{c.title}</h3>
               <p>{c.body}</p>
               <span>
-                Get started
-                <ArrowUpRight size={17} />
+                {t("overview.getStarted")}
+                <ArrowUpRight size={17} className="flip-rtl" />
               </span>
             </Link>
           ))}
@@ -687,6 +715,7 @@ function Overview() {
   );
 }
 function BusinessLocations() {
+  const { t } = useI18n();
   const { me, business } = useWorkspace();
   const client = useQueryClient();
   const notify = useClient((s) => s.notify);
@@ -719,7 +748,7 @@ function BusinessLocations() {
         json("POST", { name: name.trim(), address: address.trim() || null }),
       );
       await client.invalidateQueries({ queryKey: ["business"] });
-      notify(`${name.trim()} was added. Its stockroom and register are ready.`);
+      notify(t("branches.added", { name: name.trim() }));
       setBusy(false);
       close(false);
     } catch (e) {
@@ -731,9 +760,12 @@ function BusinessLocations() {
     <section className="panel mt">
       <div className="section-heading">
         <div>
-          <h2>Business locations</h2>
+          <h2>{t("overview.locations")}</h2>
           <p className="muted">
-            {business.branches.length} of {limit} branches on your plan.
+            {t("branches.count", {
+              count: business.branches.length,
+              limit,
+            })}
           </p>
         </div>
         {canManage && (
@@ -744,25 +776,25 @@ function BusinessLocations() {
             disabled={atLimit || !verified}
             title={
               !verified
-                ? "Verify your email before adding a branch."
+                ? t("branches.verifyTitle")
                 : atLimit
-                  ? "Your plan's branch limit is reached. Upgrade to add more."
+                  ? t("branches.limitTitle")
                   : undefined
             }
           >
             <Store size={16} />
-            Add branch
+            {t("branches.add")}
           </button>
         )}
       </div>
       {canManage && (atLimit || !verified) && (
         <p className="muted">
           {!verified ? (
-            "Verify your email address to add another branch."
+            t("branches.verifyNote")
           ) : (
             <>
-              Your plan's branch limit is reached.{" "}
-              <Link to="/subscription">Upgrade to add more.</Link>
+              {t("branches.limitReached")}{" "}
+              <Link to="/subscription">{t("branches.upgrade")}</Link>
             </>
           )}
         </p>
@@ -772,22 +804,22 @@ function BusinessLocations() {
           <Store size={21} />
           <div>
             <strong>{b.name}</strong>
-            <small>{b.address ?? "No address recorded."}</small>
+            <small>{b.address ?? t("branches.noAddress")}</small>
           </div>
-          <span className="status-pill">Active</span>
+          <span className="status-pill">{t("branches.active")}</span>
         </div>
       ))}
       <Modal
         open={open}
         onOpenChange={close}
-        title="Add a branch"
-        description="A new branch gets its own default stockroom and register. Stock and sales are tracked separately per branch."
+        title={t("branches.modalTitle")}
+        description={t("branches.modalDesc")}
       >
         <form onSubmit={submit}>
           <ErrorBox error={error} />
           <div className="form-grid">
             <label className="span-two">
-              Branch name
+              {t("branches.name")}
               <input
                 required
                 autoFocus
@@ -797,7 +829,7 @@ function BusinessLocations() {
               />
             </label>
             <label className="span-two">
-              Address (optional)
+              {t("branches.address")}
               <input
                 maxLength={255}
                 value={address}
@@ -810,7 +842,7 @@ function BusinessLocations() {
             className="button mt"
             disabled={busy || !name.trim()}
           >
-            {busy ? "Adding…" : "Add branch"}
+            {busy ? t("branches.adding") : t("branches.add")}
           </button>
         </form>
       </Modal>
@@ -821,6 +853,7 @@ export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
+        <I18nProvider>
         <GlobalToast />
         <Suspense fallback={<Loading />}>
           <Routes>
@@ -863,19 +896,21 @@ export default function App() {
               <Route path="team" element={<TeamPage />} />
               <Route path="subscription" element={<SubscriptionPage />} />
             </Route>
-            <Route
-              path="*"
-              element={
-                <main className="standalone">
-                  <h1>Page not found</h1>
-                  <Link to="/">Return to your workspace</Link>
-                </main>
-              }
-            />
+            <Route path="*" element={<NotFound />} />
           </Routes>
         </Suspense>
+        </I18nProvider>
       </BrowserRouter>
     </QueryClientProvider>
+  );
+}
+function NotFound() {
+  const { t } = useI18n();
+  return (
+    <main className="standalone">
+      <h1>{t("shell.notFound")}</h1>
+      <Link to="/">{t("shell.returnHome")}</Link>
+    </main>
   );
 }
 function GlobalToast() {

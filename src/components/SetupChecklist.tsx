@@ -11,6 +11,7 @@ import {
 import { api } from "../lib/api";
 import { useWorkspace } from "../App";
 import { ErrorBox } from "./ui";
+import { useI18n } from "../i18n/core";
 type Item = {
   key: string;
   title: string;
@@ -23,6 +24,7 @@ export function SetupChecklist({
 }: {
   onNavigate?: (to: string) => void;
 }) {
+  const { t } = useI18n();
   const { business } = useWorkspace();
   const result = useQuery({
     queryKey: ["setup-checklist", business.tenant.public_id],
@@ -31,14 +33,17 @@ export function SetupChecklist({
   if (result.error) return <ErrorBox error={result.error} />;
   const complete = result.data?.items.filter((i) => i.done).length ?? 0;
   return (
-    <section className="setup-checklist" aria-label="Getting started checklist">
+    <section className="setup-checklist" aria-label={t("checklist.aria")}>
       <div className="row between">
         <div>
-          <p className="eyebrow">YOUR FIRST STEPS</p>
-          <h3>A little progress goes a long way.</h3>
+          <p className="eyebrow">{t("checklist.eyebrow")}</p>
+          <h3>{t("checklist.title")}</h3>
         </div>
         <span className="neutral-pill">
-          {complete}/{result.data?.items.length ?? 4} complete
+          {t("checklist.progress", {
+            done: complete,
+            total: result.data?.items.length ?? 4,
+          })}
         </span>
       </div>
       <div className="checklist-progress">
@@ -49,7 +54,7 @@ export function SetupChecklist({
         />
       </div>
       {result.isPending ? (
-        <p role="status">Loading your setup tasks…</p>
+        <p role="status">{t("checklist.loading")}</p>
       ) : (
         <div className="setup-task-grid">
           {result.data?.items.map((item) => {
@@ -72,7 +77,7 @@ export function SetupChecklist({
                   <strong>{item.title}</strong>
                   <small>{item.description}</small>
                 </span>
-                <ArrowUpRight size={17} />
+                <ArrowUpRight size={17} className="flip-rtl" />
               </>
             );
             return onNavigate ? (

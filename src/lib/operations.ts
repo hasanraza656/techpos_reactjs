@@ -28,6 +28,11 @@ export type ReceiptHeader = {
   footer_message: string | null;
   show_logo: boolean;
   show_customer: boolean;
+  /**
+   * Printed language: `en`, `ur` or `both` (bilingual labels). Snapshotted with each
+   * document; a snapshot without it is English.
+   */
+  language?: "en" | "ur" | "both";
 };
 /** Editable receipt settings (`GET/PUT settings/receipt`). */
 export type ReceiptSettings = {
@@ -42,6 +47,8 @@ export type ReceiptSettings = {
   footer_message: string | null;
   show_customer: boolean;
   default_paper: PaperWidth;
+  /** Absent on servers that predate receipt language (= English). */
+  language?: "en" | "ur" | "both";
   updated_at?: string | null;
 };
 export type OpsSetup = {

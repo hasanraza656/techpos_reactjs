@@ -334,7 +334,7 @@ export function OnboardingPage() {
           disabled={navigating || conflict}
           onClick={() => void move(step, { deferred: true })}
         >
-          Finish later <ArrowRight size={16} />
+          Finish later <ArrowRight size={16} className="flip-rtl" />
         </button>
       </header>
       <div className="setup-layout">
@@ -749,7 +749,7 @@ export function OnboardingPage() {
               disabled={step === 1 || navigating || conflict}
               onClick={() => void move(step - 1)}
             >
-              <ArrowLeft size={16} />
+              <ArrowLeft size={16} className="flip-rtl" />
               Back
             </button>
             <span className="setup-save-state" role="status" aria-live="polite">
@@ -781,7 +781,7 @@ export function OnboardingPage() {
             >
               {navigating && <LoaderCircle className="spin" size={16} />}
               {step === 5 ? "Open my workspace" : "Continue"}
-              <ArrowRight size={16} />
+              <ArrowRight size={16} className="flip-rtl" />
             </button>
           </footer>
         </section>

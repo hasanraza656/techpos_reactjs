@@ -116,7 +116,7 @@ export function SubscriptionPage() {
                 }}
               >
                 Choose {plan.name}
-                <ArrowRight size={17} />
+                <ArrowRight size={17} className="flip-rtl" />
               </button>
             )}
           </article>

@@ -1,4 +1,5 @@
 import type { OpsSetup } from "../lib/operations";
+import { useI18n } from "../i18n/core";
 export function OperationLocation({
   setup,
   branch,
@@ -14,10 +15,11 @@ export function OperationLocation({
   onWarehouse: (v: string) => void;
   disabled?: boolean;
 }) {
+  const { t } = useI18n();
   return (
     <div className="operation-location">
       <label>
-        Branch
+        {t("common.branch")}
         <select
           value={branch}
           disabled={disabled}
@@ -31,7 +33,7 @@ export function OperationLocation({
         </select>
       </label>
       <label>
-        Stockroom
+        {t("common.stockroom")}
         <select
           value={warehouse}
           disabled={disabled}

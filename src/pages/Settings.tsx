@@ -73,7 +73,7 @@ export function SettingsPage() {
           {business.permissions.includes("onboarding.manage") && (
             <Link to="/onboarding" className="button secondary">
               Edit business profile
-              <ArrowUpRight size={16} />
+              <ArrowUpRight size={16} className="flip-rtl" />
             </Link>
           )}
         </section>

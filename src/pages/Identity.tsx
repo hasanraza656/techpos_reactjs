@@ -8,6 +8,7 @@ import type { Me } from "../lib/types";
 import { useWorkspace } from "../App";
 import { ErrorBox, Loading, PageTitle, Modal } from "../components/ui";
 import { TwoFactorSettings } from "../components/TwoFactor";
+import { LanguagePreference } from "../components/LanguageSwitcher";
 type Assignment = {
   role: string;
   role_name: string;
@@ -580,6 +581,7 @@ export function AccountPage() {
         }
       />
       <ErrorBox error={logout.error} />
+      <LanguagePreference />
       <TwoFactorSettings verified={!!me.data?.user.email_verified_at} />
       <section className="panel">
         <div className="section-heading">

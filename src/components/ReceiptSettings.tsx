@@ -17,6 +17,8 @@ import { useReceiptBranding } from "../hooks/useReceiptBranding";
 import { ErrorBox, Loading } from "./ui";
 import { ProductImage } from "./ProductImage";
 import { Receipt } from "./Receipt";
+import { receiptLanguage, useI18n } from "../i18n/core";
+import type { ReceiptLanguage } from "../i18n/core";
 
 type Response = { receipt: ReceiptSettings; source: "saved" | "defaults" };
 type Values = {
@@ -31,6 +33,7 @@ type Values = {
   footer_message: string;
   show_customer: boolean;
   default_paper: PaperWidth;
+  language: ReceiptLanguage;
 };
 const blank: Values = {
   show_logo: true,
@@ -44,6 +47,7 @@ const blank: Values = {
   footer_message: "",
   show_customer: true,
   default_paper: "80",
+  language: "en",
 };
 const toValues = (r: ReceiptSettings): Values => ({
   show_logo: r.show_logo,
@@ -57,6 +61,7 @@ const toValues = (r: ReceiptSettings): Values => ({
   footer_message: r.footer_message ?? "",
   show_customer: r.show_customer,
   default_paper: r.default_paper,
+  language: receiptLanguage(r.language),
 });
 const text = (v: string) => v.trim() || null;
 const toBody = (v: Values) => ({
@@ -71,6 +76,7 @@ const toBody = (v: Values) => ({
   footer_message: text(v.footer_message),
   show_customer: v.show_customer,
   default_paper: v.default_paper,
+  language: receiptLanguage(v.language),
 });
 const paperLabels: Record<PaperWidth, string> = {
   "58": "58mm thermal",
@@ -142,6 +148,7 @@ export function ReceiptSettingsPanel({
   /** Current tax profile, when this member may read it, for the preview's tax line. */
   tax?: { name: string; registration_number: string } | null;
 }) {
+  const { t } = useI18n();
   const { business, me } = useWorkspace();
   const tenant = business.tenant.public_id;
   const client = useQueryClient();
@@ -205,6 +212,7 @@ export function ReceiptSettingsPanel({
       footer_message: text(v.footer_message ?? ""),
       show_logo: !!v.show_logo,
       show_customer: !!v.show_customer,
+      language: receiptLanguage(v.language),
     };
     return sampleSale(
       header,
@@ -263,7 +271,7 @@ export function ReceiptSettingsPanel({
                     <Link to="/onboarding" className="text-button">
                       {business.logo ? "Change logo" : "Add a logo"} in Business
                       setup
-                      <ArrowUpRight size={14} />
+                      <ArrowUpRight size={14} className="flip-rtl" />
                     </Link>
                   ) : (
                     <small className="muted">
@@ -386,6 +394,25 @@ export function ReceiptSettingsPanel({
                 customer.
               </p>
             </fieldset>
+            <label>
+              {t("receiptSettings.language")}
+              <select
+                {...described("language")}
+                {...form.register("language")}
+              >
+                <option value="en" lang="en">
+                  {t("receiptSettings.languageEnglish")}
+                </option>
+                <option value="ur" lang="ur">
+                  {t("receiptSettings.languageUrdu")}
+                </option>
+                <option value="both">{t("receiptSettings.languageBoth")}</option>
+              </select>
+              <small className="muted receipt-field-hint">
+                {t("receiptSettings.languageHint")}
+              </small>
+              {fieldError(err, "language")}
+            </label>
             <label>
               Default receipt paper
               <select {...form.register("default_paper")}>
