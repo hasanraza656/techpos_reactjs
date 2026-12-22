@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { Link } from "react-router-dom";
 import {
   Plus,
@@ -21,6 +21,7 @@ import { OperationLocation } from "../components/OperationLocation";
 import { ProductImage } from "../components/ProductImage";
 import { MediaPicker } from "../components/MediaPicker";
 import { CatalogTransfer } from "../components/CatalogTransfer";
+import { useI18n } from "../i18n/core";
 type ProductForm = {
   name: string;
   sku: string;
@@ -38,6 +39,9 @@ type ProductForm = {
   reorder_level: string;
   active: boolean;
   barcodes_text: string;
+  /** Scale PLU for weighted products ("" = none / assign when labels are printed). */
+  plu: string;
+  track_expiry: boolean;
   version?: number;
 };
 const blank: ProductForm = {
@@ -57,6 +61,8 @@ const blank: ProductForm = {
   reorder_level: "0.000",
   active: true,
   barcodes_text: "",
+  plu: "",
+  track_expiry: false,
 };
 export function CatalogPage() {
   const o = useOperations();
@@ -477,6 +483,7 @@ function ProductEditor({
   id: string | null;
   onSaved: () => void;
 }) {
+  const { t } = useI18n();
   const client = useQueryClient();
   const { business } = useWorkspace();
   const canCost = business.permissions.includes("products.view_cost");
@@ -520,7 +527,8 @@ function ProductEditor({
     queryKey: ["product-detail", id],
     queryFn: async () => {
       const p = await ops<
-        ProductForm & {
+        Omit<ProductForm, "plu"> & {
+          plu?: number | null;
           image: import("../components/ProductImage").MediaImage | null;
           barcodes: { barcode: string; quantity: string }[];
           price_history: {
@@ -535,6 +543,8 @@ function ProductEditor({
         tax_inclusive: !!p.tax_inclusive,
         active: !!p.active,
         barcodes_text: p.barcodes.map((b) => b.barcode).join("\n"),
+        plu: p.plu ? String(p.plu) : "",
+        track_expiry: !!p.track_expiry,
       });
       setLoaded(true);
       return p;
@@ -548,7 +558,14 @@ function ProductEditor({
   });
   const save = useMutation({
     mutationFn: async (v: ProductForm) => {
-      const { barcodes_text, ...rest } = v;
+      const { barcodes_text, plu, ...rest } = v;
+      const pluText = plu.trim();
+      if (
+        v.type === "weighted" &&
+        pluText &&
+        (!/^\d{1,5}$/.test(pluText) || Number(pluText) < 1)
+      )
+        throw new Error(t("product.pluInvalid"));
       const saved = await ops<{ public_id: string; version: number }>(
         workingId ? `products/${workingId}` : "products",
         json(workingId ? "PUT" : "POST", {
@@ -556,6 +573,8 @@ function ProductEditor({
           cost_price: id && !canCost ? undefined : v.cost_price,
           category: v.category || null,
           wholesale_price: v.wholesale_price || null,
+          plu: v.type === "weighted" && pluText ? Number(pluText) : null,
+          track_expiry: v.type !== "service" && v.track_expiry,
           barcodes: barcodes_text
             .split(/[\n,]+/)
             .map((b) => b.trim())
@@ -583,6 +602,8 @@ function ProductEditor({
     },
     onSuccess: onSaved,
   });
+  const type = useWatch({ control: form.control, name: "type" });
+  const trackExpiry = useWatch({ control: form.control, name: "track_expiry" });
   if (!loaded)
     return detail.error ? <ErrorBox error={detail.error} /> : <Loading />;
   return (
@@ -733,6 +754,18 @@ function ProductEditor({
           Alternate name
           <input maxLength={180} {...form.register("alternate_name")} />
         </label>
+        {type === "weighted" && (
+          <label>
+            {t("product.plu")}
+            <input
+              inputMode="numeric"
+              pattern="\d{1,5}"
+              maxLength={5}
+              {...form.register("plu")}
+            />
+            <small className="muted">{t("product.pluHint")}</small>
+          </label>
+        )}
       </div>
       <label>
         Barcodes (one per line)
@@ -751,7 +784,16 @@ function ProductEditor({
           <input type="checkbox" {...form.register("active")} />
           Active product
         </label>
+        {type !== "service" && (
+          <label className="check-label">
+            <input type="checkbox" {...form.register("track_expiry")} />
+            {t("product.trackExpiry")}
+          </label>
+        )}
       </div>
+      {type !== "service" && trackExpiry && (
+        <p className="muted small-print">{t("product.trackExpiryHint")}</p>
+      )}
       {!!detail.data?.price_history?.length && (
         <details className="mt">
           <summary>Price history</summary>
@@ -776,17 +818,25 @@ export function AdjustmentForm({
   branch,
   warehouse,
   onSaved,
+  initial,
 }: {
   product: Product;
   branch: string;
   warehouse: string;
   onSaved: () => void;
+  /** Prefill (e.g. writing off expired stock from the Expiry page). */
+  initial?: { type?: string; quantity?: string; reason?: string };
 }) {
-  const [type, setType] = useState("opening_stock");
-  const [quantity, setQuantity] = useState("");
+  const { t } = useI18n();
+  const [type, setType] = useState(initial?.type ?? "opening_stock");
+  const [quantity, setQuantity] = useState(initial?.quantity ?? "");
   const [cost, setCost] = useState(product.cost_price ?? "");
-  const [reason, setReason] = useState("");
+  const [reason, setReason] = useState(initial?.reason ?? "");
+  const [expiryDate, setExpiryDate] = useState("");
   const [key] = useState(crypto.randomUUID());
+  const removing = type === "damage" || type === "expiry";
+  // An expiry date is recorded only when stock is added (the server rejects it otherwise).
+  const adding = !removing && !quantity.trim().startsWith("-");
   const save = useMutation({
     mutationFn: () =>
       ops(
@@ -796,13 +846,12 @@ export function AdjustmentForm({
           warehouse,
           product: product.public_id,
           type,
-          quantity:
-            (type === "damage" || type === "expiry") &&
-            !quantity.startsWith("-")
-              ? "-" + quantity
-              : quantity,
+          quantity: removing && !quantity.startsWith("-")
+            ? "-" + quantity
+            : quantity,
           unit_cost: cost || null,
           reason,
+          ...(adding && expiryDate ? { expiry_date: expiryDate } : {}),
           idempotency_key: key,
         }),
       ),
@@ -845,6 +894,17 @@ export function AdjustmentForm({
           onChange={(e) => setCost(e.target.value)}
         />
       </label>
+      {adding && product.track_expiry && (
+        <label className="expiry-field recommended">
+          {t("adjust.expiryDate")}
+          <input
+            type="date"
+            value={expiryDate}
+            onChange={(e) => setExpiryDate(e.target.value)}
+          />
+          <small>{t("adjust.expiryHint")}</small>
+        </label>
+      )}
       <label>
         Reason
         <input

@@ -62,6 +62,9 @@ import { printElement } from "../lib/printing";
 import { Receipt } from "../components/Receipt";
 import { Modal, ErrorBox, Loading } from "../components/ui";
 import { OperationLocation } from "../components/OperationLocation";
+import { ExpiryBadge } from "../components/ExpiryBadge";
+import { useExpiryAlerts } from "../hooks/useExpiryAlerts";
+import { findScaleProduct } from "../lib/scaleScan";
 import { methodText, tr, useI18n } from "../i18n/core";
 import type { MessageKey } from "../i18n/core";
 type DialogName =
@@ -328,8 +331,19 @@ export function CashierPage() {
           : !creditInfo.enabled
             ? t("pos.creditOff")
             : "";
+  // Expiry badges/toast (inventory add-on); a no-op when the module is off.
+  const expiry = useExpiryAlerts({
+    tenant,
+    user,
+    warehouse: o.warehouse,
+    shift: o.setup.data?.shift?.public_id,
+    online,
+    enabled: !!o.setup.data?.modules.inventory,
+  });
+  const { warnIfExpired } = expiry;
   const add = useCallback((p: Product, qty = "1.000", clearSearch = true) => {
     setError(undefined);
+    warnIfExpired(p);
     setCart((current) => {
       const old = current.find((l) => l.product.public_id === p.public_id);
       return old
@@ -351,7 +365,7 @@ export function CashierPage() {
     );
     if (clearSearch) setSearch("");
     scanner.current?.focus();
-  }, []);
+  }, [warnIfExpired]);
   async function scan() {
     const code = search.trim();
     if (!code) return;
@@ -369,6 +383,20 @@ export function CashierPage() {
       setError(e);
     };
     try {
+      // Scale label (22 + PLU + grams): add the weighed product by weight.
+      const weighed = await findScaleProduct({
+        code,
+        tenant,
+        user,
+        branch: o.branch,
+        warehouse: o.warehouse,
+        online,
+        visible: products.data,
+      });
+      if (weighed && epoch === saleEpoch.current) {
+        add(weighed.product, weighed.quantity, false);
+        return;
+      }
       let matches: Product[];
       if (!online)
         matches = await cachedProducts(
@@ -1218,6 +1246,7 @@ export function CashierPage() {
                           })
                         : t("pos.nonStock")}
                     </small>
+                    <ExpiryBadge alert={expiry.byProduct.get(p.public_id)} />
                   </button>
                   <button
                     className={`favorite-button ${favoriteIds.includes(p.public_id) ? "selected" : ""}`}

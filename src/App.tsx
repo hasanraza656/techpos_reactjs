@@ -39,6 +39,7 @@ import {
   WifiOff,
   ChevronRight,
   Store,
+  AlertTriangle,
   CheckCircle2,
   ArrowUpRight,
   Sun,
@@ -53,6 +54,8 @@ import {
   Truck,
   PackagePlus,
   ClipboardCheck,
+  Tags,
+  CalendarClock,
 } from "lucide-react";
 const IntelligencePage = lazy(() =>
   import("./pages/Intelligence").then((m) => ({ default: m.IntelligencePage })),
@@ -61,7 +64,7 @@ const SettingsPage = lazy(() =>
   import("./pages/Settings").then((m) => ({ default: m.SettingsPage })),
 );
 import { SetupChecklist } from "./components/SetupChecklist";
-import { TodayOverview } from "./components/TodayOverview";
+import { ExpiryAlertCards, TodayOverview } from "./components/TodayOverview";
 const SalesPage = lazy(() =>
   import("./pages/Sales").then((m) => ({ default: m.SalesPage })),
 );
@@ -82,6 +85,14 @@ const CustomersPage = lazy(() =>
 );
 const StockCountsPage = lazy(() =>
   import("./pages/StockCounts").then((m) => ({ default: m.StockCountsPage })),
+);
+const BarcodeLabelsPage = lazy(() =>
+  import("./pages/BarcodeLabels").then((m) => ({
+    default: m.BarcodeLabelsPage,
+  })),
+);
+const ExpiryPage = lazy(() =>
+  import("./pages/Expiry").then((m) => ({ default: m.ExpiryPage })),
 );
 const SuppliersPage = lazy(() =>
   import("./pages/Suppliers").then((m) => ({ default: m.SuppliersPage })),
@@ -160,6 +171,7 @@ export const useWorkspace = () => {
 // permission; branch-scoped operational pages stay visible and self-gate.
 // `module` + `anyOf` hide add-on pages until the operations bootstrap says the module
 // is on and the member holds one of the keys (business-wide or in any branch).
+// `anyOf` without `module` only needs one of the keys.
 const nav: {
   to: string;
   name: MessageKey;
@@ -171,7 +183,20 @@ const nav: {
   { to: "/", name: "nav.overview", icon: LayoutDashboard },
   { to: "/pos", name: "nav.cashier", icon: ScanBarcode },
   { to: "/catalog", name: "nav.catalog", icon: Package },
+  {
+    to: "/barcode-labels",
+    name: "nav.barcodeLabels",
+    icon: Tags,
+    anyOf: ["products.view"],
+  },
   { to: "/inventory", name: "nav.inventory", icon: ClipboardList },
+  {
+    to: "/expiry",
+    name: "nav.expiry",
+    icon: CalendarClock,
+    module: "inventory",
+    anyOf: ["inventory.view", "products.view"],
+  },
   {
     to: "/stock-counts",
     name: "nav.stockCounts",
@@ -347,6 +372,12 @@ function Shell() {
   // Add-on pages (suppliers/purchasing/stock count) show only once the bootstrap confirms
   // the module; the query is shared with every page that uses useOperations().
   const setup = ops.data;
+  const granted = (anyOf: readonly string[]) =>
+    anyOf.some(
+      (key) =>
+        !!business.data?.permissions.includes(key) ||
+        !!setup?.branches.some((b) => b.permissions.includes(key)),
+    );
   const moduleVisible = (
     module: "suppliers" | "purchases" | "inventory",
     anyOf: readonly string[],
@@ -399,7 +430,9 @@ function Shell() {
       (!n.permission ||
         !business.data ||
         business.data.permissions.includes(n.permission)) &&
-      (!n.module || moduleVisible(n.module, n.anyOf ?? [])),
+      (n.module
+        ? moduleVisible(n.module, n.anyOf ?? [])
+        : !n.anyOf || granted(n.anyOf)),
   );
   // Match the page name in the current language and in English, so either works.
   const term = search.trim().toLowerCase();
@@ -635,6 +668,7 @@ function Overview() {
         </div>
       </div>
       <TodayOverview />
+      <ExpiryAlertCards />
       <SetupChecklist />
       <div className="stats-grid mt">
         <article className="stat">
@@ -880,6 +914,8 @@ export default function App() {
               <Route path="catalog" element={<CatalogPage />} />
               <Route path="settings" element={<SettingsPage />} />
               <Route path="inventory" element={<InventoryPage />} />
+              <Route path="barcode-labels" element={<BarcodeLabelsPage />} />
+              <Route path="expiry" element={<ExpiryPage />} />
               <Route path="stock-counts" element={<StockCountsPage />} />
               <Route path="stock-counts/:id" element={<StockCountsPage />} />
               <Route path="customers" element={<CustomersPage />} />
@@ -914,15 +950,22 @@ function NotFound() {
   );
 }
 function GlobalToast() {
-  const { notice, notify } = useClient();
+  const { notice, noticeTone, notify } = useClient();
   useEffect(() => {
     if (!notice) return;
     const t = setTimeout(() => notify(""), 5000);
     return () => clearTimeout(t);
   }, [notice, notify]);
   return notice ? (
-    <div className="toast" role="status">
-      <CheckCircle2 size={18} />
+    <div
+      className={noticeTone === "warning" ? "toast warning" : "toast"}
+      role="status"
+    >
+      {noticeTone === "warning" ? (
+        <AlertTriangle size={18} />
+      ) : (
+        <CheckCircle2 size={18} />
+      )}
       {notice}
     </div>
   ) : null;

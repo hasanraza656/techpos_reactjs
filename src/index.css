@@ -1078,6 +1078,9 @@ input[type="file"] {
   color: var(--lime);
   flex-shrink: 0;
 }
+.toast.warning svg {
+  color: #fbbf24;
+}
 .dialog-overlay {
   position: fixed;
   inset: 0;
@@ -4307,4 +4310,198 @@ th.num {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+/* ── Barcode labels (P2-06) ── */
+.panel-title {
+  font-size: 17px;
+  margin: 0 0 14px;
+}
+.labels-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 18px;
+  align-items: start;
+}
+.labels-main {
+  min-width: 0;
+}
+.labels-options {
+  position: sticky;
+  top: calc(var(--topbar-h) + 12px);
+  display: grid;
+  gap: 12px;
+}
+.labels-options label {
+  margin: 0;
+}
+.labels-toggles {
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  padding: 8px 12px 10px;
+  margin: 0;
+  display: grid;
+  gap: 4px;
+}
+.labels-toggles legend {
+  font-size: 13px;
+  font-weight: 600;
+  padding-inline: 4px;
+}
+.labels-add-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+  margin-top: 12px;
+}
+.labels-add-row label {
+  flex: 1 1 200px;
+  margin: 0;
+}
+.labels-table .cell-input {
+  width: 100%;
+  min-width: 70px;
+  max-width: 130px;
+  padding: 7px 9px;
+}
+.labels-table input.labels-copies {
+  max-width: 80px;
+}
+.labels-table td small {
+  display: block;
+}
+.label-code {
+  font-family: var(--mono);
+  font-size: 13px;
+  letter-spacing: 0.02em;
+}
+.label-problem {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  color: var(--danger);
+  font-size: 13px;
+  font-weight: 600;
+}
+.label-problem small {
+  color: var(--muted);
+  font-weight: 400;
+}
+/* Labels are shown at their real printed size on a white "roll". */
+.label-preview {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 14px;
+  background: #e9ecea;
+  border-radius: var(--r-md);
+  overflow: auto;
+  max-height: 520px;
+}
+.label-preview .barcode-label {
+  outline: 1px dashed #9aa5a0;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.12);
+}
+@media (max-width: 1100px) {
+  .labels-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .labels-options {
+    position: static;
+  }
+}
+
+/* ── Expiry dates (P2-04 basic) ── */
+.expiry-badge {
+  display: inline-block;
+  margin-top: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+.expiry-badge.expired {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+.expiry-badge.expiring {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+.cashier-compact .expiry-badge {
+  grid-column: 1 / -1;
+  justify-self: start;
+  margin-top: 2px;
+}
+.expiry-field.recommended input,
+.expiry-cell.recommended input {
+  border-color: color-mix(in srgb, var(--warn) 55%, var(--line));
+  background: color-mix(in srgb, var(--warn-bg) 60%, var(--surface));
+}
+.expiry-field small {
+  display: block;
+  color: var(--warn);
+  font-weight: 500;
+}
+.expiry-cell {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+}
+.expiry-cell small {
+  color: var(--warn);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.lines-table .expiry-cell .cell-input {
+  min-width: 140px;
+}
+.selected-product {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--soft);
+  margin-bottom: 12px;
+}
+.selected-product span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.inline-icon {
+  vertical-align: -2px;
+}
+.expiry-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 16px;
+  margin: -12px 0 28px;
+}
+.expiry-card {
+  display: block;
+  color: var(--text);
+  text-decoration: none;
+  transition: border-color 0.15s var(--ease);
+}
+.expiry-card:hover {
+  border-color: var(--primary);
+}
+.expiry-card.expired {
+  border-inline-start: 4px solid var(--danger);
+}
+.expiry-card.expiring {
+  border-inline-start: 4px solid var(--warn);
+}
+.expiry-card.expired .row svg {
+  color: var(--danger);
+}
+.expiry-card.expiring .row svg {
+  color: var(--warn);
 }

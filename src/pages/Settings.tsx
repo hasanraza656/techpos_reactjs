@@ -7,6 +7,7 @@ import { api, json, useClient } from "../lib/api";
 import { useWorkspace } from "../App";
 import { ErrorBox, Loading, PageTitle } from "../components/ui";
 import { ReceiptSettingsPanel } from "../components/ReceiptSettings";
+import { ExpirySettingsPanel } from "../components/ExpirySettings";
 type Profile = {
   name: string;
   default_rate: string;
@@ -147,6 +148,9 @@ export function SettingsPage() {
         </section>
         {business.permissions.includes("settings.manage") && (
           <ReceiptSettingsPanel tax={profile} />
+        )}
+        {business.permissions.includes("settings.manage") && (
+          <ExpirySettingsPanel />
         )}
       </div>
     </>

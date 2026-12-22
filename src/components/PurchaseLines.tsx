@@ -10,6 +10,7 @@ import { scaledOr0 } from "../lib/ledger";
 import { draftLineTotal, qty } from "../lib/purchasing";
 import type { DraftLine, Supplier } from "../lib/purchasing";
 import { ErrorBox } from "./ui";
+import { useI18n } from "../i18n/core";
 
 function useDebounced(value: string, ms = 250) {
   const [debounced, setDebounced] = useState(value);
@@ -193,6 +194,7 @@ export function LinesEditor({
   warehouse,
   currency,
   receiving = false,
+  expiry = false,
 }: {
   lines: DraftLine[];
   setLines: Dispatch<SetStateAction<DraftLine[]>>;
@@ -202,7 +204,10 @@ export function LinesEditor({
   currency: string;
   /** Goods receipt: shows ordered/remaining against the purchase order. */
   receiving?: boolean;
+  /** Goods receipt: an expiry date per line (recommended for expiry-tracked products). */
+  expiry?: boolean;
 }) {
+  const { t } = useI18n();
   const [notice, setNotice] = useState("");
   const update = (key: string, patch: Partial<DraftLine>) =>
     setLines((current) =>
@@ -228,6 +233,7 @@ export function LinesEditor({
           sku: p.sku,
           type: p.type,
           unit: p.unit,
+          track_expiry: p.track_expiry,
         },
         quantity: p.type === "standard" ? "1" : "",
         unit_cost: p.cost_price ?? "",
@@ -287,6 +293,7 @@ export function LinesEditor({
                 {receiving && <th className="num">Ordered / remaining</th>}
                 <th>Quantity</th>
                 <th>Unit cost</th>
+                {expiry && <th>{t("grn.expiry")}</th>}
                 <th className="num">Line total</th>
                 <th>
                   <span className="sr-only">Remove</span>
@@ -348,6 +355,32 @@ export function LinesEditor({
                         }
                       />
                     </td>
+                    {expiry && (
+                      <td>
+                        {l.product.track_expiry === false && !l.expiry_date ? (
+                          <span className="muted">—</span>
+                        ) : (
+                          <label
+                            className={`expiry-cell ${l.product.track_expiry ? "recommended" : ""}`}
+                          >
+                            <input
+                              className="cell-input"
+                              type="date"
+                              aria-label={t("grn.expiryLabel", {
+                                name: l.product.name,
+                              })}
+                              value={l.expiry_date ?? ""}
+                              onChange={(e) =>
+                                update(l.key, { expiry_date: e.target.value })
+                              }
+                            />
+                            {l.product.track_expiry && !l.expiry_date && (
+                              <small>{t("grn.expiryRecommended")}</small>
+                            )}
+                          </label>
+                        )}
+                      </td>
+                    )}
                     <td className="num">{lt === null ? "—" : formatted(lt)}</td>
                     <td>
                       <button

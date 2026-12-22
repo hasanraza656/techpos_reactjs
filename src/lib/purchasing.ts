@@ -143,6 +143,8 @@ export type GoodsReceipt = Omit<GoodsReceiptRow, "supplier"> & {
     unit_cost: string;
     line_total: string;
     purchase_order_line: string | { public_id: string } | null;
+    /** Expiry date recorded with this line (servers with expiry tracking). */
+    expiry_date?: string | null;
   }[];
   payment: {
     public_id?: string;
@@ -164,6 +166,8 @@ export type GoodsReceiptPayload = {
     quantity: string;
     unit_cost: string;
     purchase_order_line?: string;
+    /** Y-m-d; creates an expiry lot for this line's quantity. */
+    expiry_date?: string;
   }[];
   /** Cash comes from the receiver's own open shift in that branch (`shift` optional; the server finds it). */
   payment?: {
@@ -321,7 +325,15 @@ export function unwrap<T>(response: unknown, key: string): T {
 /** One editable line on a purchase order or goods receipt form. */
 export type DraftLine = {
   key: string;
-  product: { public_id: string; name: string; sku: string; type?: string; unit?: string };
+  product: {
+    public_id: string;
+    name: string;
+    sku: string;
+    type?: string;
+    unit?: string;
+    /** Unknown (undefined) for lines that came from a purchase order. */
+    track_expiry?: boolean;
+  };
   quantity: string;
   unit_cost: string;
   /** Goods receipt against a PO: the order line this receives. */
@@ -331,6 +343,8 @@ export type DraftLine = {
   received?: string;
   /** Last cost paid to this supplier, when known. */
   last_cost?: { unit_cost: string; at: string | null } | null;
+  /** Goods receipt only: expiry date (Y-m-d) of what arrived. */
+  expiry_date?: string;
 };
 /** Validate draft lines and build the wire lines plus the server-equivalent total. */
 export function buildLines(lines: DraftLine[], withOrderLine: boolean) {
@@ -352,6 +366,9 @@ export function buildLines(lines: DraftLine[], withOrderLine: boolean) {
       throw new Error(`${label}: this product is counted in whole units.`);
     const c = decimalInput(l.unit_cost, `${label} unit cost`, 4);
     total += lineTotal(q, c);
+    const expiry = l.expiry_date?.trim() ?? "";
+    if (expiry && !/^\d{4}-\d{2}-\d{2}$/.test(expiry))
+      throw new Error(`${label}: choose a valid expiry date.`);
     return {
       product: l.product.public_id,
       quantity: formatted(q, 3),
@@ -359,6 +376,7 @@ export function buildLines(lines: DraftLine[], withOrderLine: boolean) {
       ...(withOrderLine && l.purchase_order_line
         ? { purchase_order_line: l.purchase_order_line }
         : {}),
+      ...(expiry ? { expiry_date: expiry } : {}),
     };
   });
   return { lines: wire, total };

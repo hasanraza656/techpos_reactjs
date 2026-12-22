@@ -5,13 +5,16 @@ type ClientState = {
   tenant: string;
   setTenant: (tenant: string) => void;
   notice: string;
-  notify: (notice: string) => void;
+  noticeTone: "success" | "warning";
+  /** Shows the global toast; tone "warning" for non-blocking cautions (default success). */
+  notify: (notice: string, tone?: "success" | "warning") => void;
 };
 export const useClient = create<ClientState>((set) => ({
   tenant: "",
   setTenant: (tenant) => set({ tenant }),
   notice: "",
-  notify: (notice) => set({ notice }),
+  noticeTone: "success",
+  notify: (notice, tone = "success") => set({ notice, noticeTone: tone }),
 }));
 
 export class ApiError extends Error {

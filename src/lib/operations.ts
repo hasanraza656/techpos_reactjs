@@ -82,6 +82,8 @@ export type OpsSetup = {
     /** Purchase orders and goods receipts (needs suppliers + inventory). */
     purchases?: boolean;
   };
+  /** Expiry warning window. Absent on servers that predate expiry tracking. */
+  inventory_settings?: { expiry_warning_days: number };
 };
 export type Product = {
   image?: import("../components/ProductImage").MediaImage | null;
@@ -105,6 +107,10 @@ export type Product = {
   category: string | null;
   category_name: string | null;
   barcodes: { barcode: string; quantity: string }[];
+  /** Scale PLU (1–99999) of a weighted product; absent on servers/caches that predate it. */
+  plu?: number | null;
+  /** Expiry dates are recorded for this product (basic expiry tracking). */
+  track_expiry?: boolean;
 };
 export type Customer = {
   public_id: string;

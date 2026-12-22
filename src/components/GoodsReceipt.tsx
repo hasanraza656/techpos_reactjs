@@ -1,7 +1,7 @@
 import { forwardRef, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { PackageCheck, Printer, Wallet } from "lucide-react";
+import { PackageCheck, Printer, Tags, Wallet } from "lucide-react";
 import { json, useClient } from "../lib/api";
 import { attemptKey, methodLabel, ops } from "../lib/operations";
 import type { CollectionMethod, OpsSetup } from "../lib/operations";
@@ -25,6 +25,8 @@ import type {
 import { LinesEditor, SupplierPicker } from "./PurchaseLines";
 import type { SupplierChoice } from "./PurchaseLines";
 import { ErrorBox, Loading } from "./ui";
+import { useI18n } from "../i18n/core";
+import { dateText } from "../lib/expiry";
 
 type Business = { name: string; currency: string; timezone: string };
 type Attempt = { fingerprint: string; key: string } | null;
@@ -34,6 +36,7 @@ export const GoodsReceiptDocument = forwardRef<
   HTMLDivElement,
   { receipt: GoodsReceipt; setup: OpsSetup; business: Business }
 >(({ receipt, setup, business }, ref) => {
+  const { t, locale } = useI18n();
   const branch = branchOf(receipt, setup.branches).name;
   const warehouse = receipt.warehouse
     ? warehouseOf(receipt, setup.warehouses).name
@@ -83,7 +86,11 @@ export const GoodsReceiptDocument = forwardRef<
               <tr key={`${l.product.public_id}-${i}`}>
                 <td className="wrap">
                   {l.product.name}
-                  <small>{l.product.sku}</small>
+                  <small>
+                    {l.product.sku}
+                    {l.expiry_date &&
+                      ` · ${t("grn.expiresOn", { date: dateText(l.expiry_date, locale) })}`}
+                  </small>
                 </td>
                 <td className="num">{qty(l.quantity)}</td>
                 <td className="num">{l.unit_cost}</td>
@@ -135,6 +142,7 @@ export function GoodsReceiptView({
   business: Business;
   onDone?: () => void;
 }) {
+  const { t } = useI18n();
   const tenant = useClient((s) => s.tenant);
   const docRef = useRef<HTMLDivElement>(null);
   const [printError, setPrintError] = useState<unknown>();
@@ -177,6 +185,13 @@ export function GoodsReceiptView({
               <Printer size={16} />
               Print goods receipt
             </button>
+            <Link
+              className="button secondary"
+              to={`/barcode-labels?receipt=${encodeURIComponent(receipt.public_id)}`}
+            >
+              <Tags size={16} />
+              {t("grn.printLabels")}
+            </Link>
             {onDone && (
               <button type="button" className="button" onClick={onDone}>
                 Done
@@ -228,6 +243,7 @@ export function GoodsReceiptForm({
   order?: PurchaseOrder;
   onPosted: (receipt: GoodsReceipt) => void;
 }) {
+  const { t } = useI18n();
   const online = useOnline();
   const orderBranch = order ? branchOf(order, setup.branches).id : "";
   const [supplier, setSupplier] = useState<SupplierChoice | null>(
@@ -420,7 +436,13 @@ export function GoodsReceiptForm({
         warehouse={warehouse}
         currency={business.currency}
         receiving={!!order}
+        expiry
       />
+      {lines.some((l) => l.product.track_expiry && !l.expiry_date) && (
+        <div className="alert warn compact" role="status">
+          {t("grn.expiryMissing")}
+        </div>
+      )}
       <label>
         Note (optional)
         <input

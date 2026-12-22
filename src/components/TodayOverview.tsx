@@ -1,13 +1,17 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import {
   Banknote,
+  CalendarClock,
+  CalendarX2,
   ChartNoAxesCombined,
   ReceiptText,
   TrendingUp,
 } from "lucide-react";
 import { useOperations } from "../hooks/useOperations";
 import { ops, query } from "../lib/operations";
+import { expiryKeys, listExpiry } from "../lib/expiry";
 import { ErrorBox } from "./ui";
 import { useI18n } from "../i18n/core";
 type Summary = {
@@ -142,6 +146,76 @@ export function TodayOverview() {
             </article>
           ))}
         </div>
+      )}
+    </section>
+  );
+}
+/**
+ * Overview cards for expired / soon-expiring stock (inventory add-on). Shown only when
+ * something needs attention; each card opens the Expiry page on the matching tab.
+ */
+export function ExpiryAlertCards() {
+  const { t } = useI18n();
+  const o = useOperations();
+  const setup = o.setup.data;
+  const readable =
+    setup?.branches.filter(
+      (b) =>
+        b.permissions.includes("inventory.view") ||
+        b.permissions.includes("products.view"),
+    ) ?? [];
+  const branch =
+    readable.find((b) => b.public_id === o.branch)?.public_id ??
+    readable[0]?.public_id ??
+    "";
+  const enabled = !!setup?.modules.inventory && !!branch;
+  const list = useQuery({
+    queryKey: [
+      expiryKeys.list,
+      o.business.tenant.public_id,
+      branch,
+      "",
+      "expired",
+      1,
+    ],
+    queryFn: ({ signal }) =>
+      listExpiry({ branch, status: "expired", page: 1 }, signal),
+    enabled,
+    retry: false,
+  });
+  const summary = list.data?.summary;
+  if (!enabled || !summary || summary.expired + summary.expiring === 0)
+    return null;
+  const branchParam = readable.length > 1 ? `&branch=${branch}` : "";
+  return (
+    <section className="expiry-cards" aria-label={t("expiry.cardsAria")}>
+      {summary.expired > 0 && (
+        <Link
+          className="today-metric expiry-card expired"
+          to={`/expiry?status=expired${branchParam}`}
+        >
+          <div className="row between">
+            <span>{t("expiry.cardExpired")}</span>
+            <CalendarX2 size={18} />
+          </div>
+          <strong>{summary.expired.toLocaleString()}</strong>
+          <small>{t("expiry.cardExpiredHelp")}</small>
+        </Link>
+      )}
+      {summary.expiring > 0 && (
+        <Link
+          className="today-metric expiry-card expiring"
+          to={`/expiry?status=expiring${branchParam}`}
+        >
+          <div className="row between">
+            <span>
+              {t("expiry.cardExpiring", { days: summary.warning_days })}
+            </span>
+            <CalendarClock size={18} />
+          </div>
+          <strong>{summary.expiring.toLocaleString()}</strong>
+          <small>{t("expiry.cardExpiringHelp")}</small>
+        </Link>
       )}
     </section>
   );
