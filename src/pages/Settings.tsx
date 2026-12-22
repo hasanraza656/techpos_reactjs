@@ -6,6 +6,7 @@ import { ArrowUpRight, Percent, Store } from "lucide-react";
 import { api, json, useClient } from "../lib/api";
 import { useWorkspace } from "../App";
 import { ErrorBox, Loading, PageTitle } from "../components/ui";
+import { ReceiptSettingsPanel } from "../components/ReceiptSettings";
 type Profile = {
   name: string;
   default_rate: string;
@@ -49,7 +50,7 @@ export function SettingsPage() {
     <>
       <PageTitle
         title="Your business settings."
-        description="Keep your business details and product tax defaults in one place."
+        description="Keep your business details, product tax defaults and receipts in one place."
       />
       <div className="settings-layout">
         <section className="panel">
@@ -144,6 +145,9 @@ export function SettingsPage() {
             </form>
           )}
         </section>
+        {business.permissions.includes("settings.manage") && (
+          <ReceiptSettingsPanel tax={profile} />
+        )}
       </div>
     </>
   );

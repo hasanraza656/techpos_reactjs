@@ -2428,6 +2428,29 @@ tbody tr:hover {
   font-size: 18px;
   font-weight: 700;
 }
+.receipt-head {
+  text-align: center;
+}
+.receipt-head h2 {
+  margin: 4px 0;
+}
+.receipt-head p {
+  margin: 2px 0;
+}
+.receipt-logo {
+  display: block;
+  margin: 0 auto 6px;
+  max-width: 100%;
+  max-height: 80px;
+  object-fit: contain;
+}
+.receipt-text-line {
+  display: block;
+}
+.receipt-thanks {
+  text-align: center;
+  font-weight: 700;
+}
 .invitation-card {
   max-width: 560px;
 }
@@ -3678,4 +3701,174 @@ th.num {
   .po-actions > .button {
     flex: 1 1 100%;
   }
+}
+
+/* ───────────── Receipt settings ───────────── */
+.settings-wide {
+  grid-column: 1 / -1;
+}
+.receipt-settings {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 400px);
+  gap: 28px;
+  align-items: start;
+}
+.receipt-fieldset {
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  padding: 4px 18px 10px;
+  margin: 0 0 16px;
+  min-width: 0;
+}
+.receipt-fieldset legend {
+  font-weight: 700;
+  font-size: 13px;
+  padding: 0 6px;
+}
+.receipt-fieldset label:first-of-type {
+  margin-top: 10px;
+}
+.receipt-settings-form textarea {
+  resize: vertical;
+  min-height: 0;
+}
+.receipt-settings-form .receipt-field-hint {
+  display: block;
+  margin-top: 4px;
+  font-weight: 400;
+  font-size: 12px;
+}
+.receipt-logo-state {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  padding: 12px 0 4px;
+}
+.receipt-logo-state > .product-photo {
+  width: 64px;
+  height: 64px;
+  border: 1px solid var(--line);
+}
+.receipt-logo-state p {
+  font-size: 13px;
+  margin: 0 0 2px;
+}
+.receipt-logo-state .text-button {
+  font-size: 13px;
+  padding: 2px 0;
+}
+.receipt-hint {
+  font-size: 12px;
+  margin: -6px 0 8px;
+}
+.receipt-settings-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 20px;
+}
+.receipt-settings-actions .muted {
+  font-size: 12px;
+}
+.receipt-settings-actions ~ p {
+  font-size: 12px;
+  margin: 10px 0 0;
+}
+.receipt-preview {
+  position: sticky;
+  top: 16px;
+  display: grid;
+  gap: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  padding: 14px;
+  min-width: 0;
+}
+.receipt-preview-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.receipt-preview-bar strong {
+  font-size: 13px;
+}
+.receipt-preview-paper {
+  margin: 0;
+}
+.receipt-preview-paper select {
+  margin: 0;
+  min-height: 36px;
+  padding: 6px 10px;
+  font-size: 13px;
+  width: auto;
+}
+.receipt-preview-paper-sheet {
+  background: #fff;
+  color: #111;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 14px 12px;
+  max-height: 70vh;
+  overflow: auto;
+  box-shadow: var(--shadow-sm);
+}
+.receipt-preview-paper-sheet .receipt {
+  color: #111;
+  font-size: 12px;
+  max-width: 300px;
+}
+.receipt-preview-paper-sheet[data-paper="58"] .receipt {
+  max-width: 210px;
+  font-size: 11px;
+}
+.receipt-preview-paper-sheet[data-paper="a4"] .receipt {
+  max-width: none;
+}
+.return-receipt > summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 14px;
+}
+.return-receipt[open] > summary {
+  margin-bottom: 12px;
+}
+@media (max-width: 1100px) {
+  .receipt-settings {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .receipt-preview {
+    position: static;
+  }
+  .receipt-preview-paper-sheet {
+    max-height: none;
+  }
+}
+@media (max-width: 600px) {
+  .receipt-fieldset {
+    padding-inline: 12px;
+  }
+  .receipt-settings .form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.receipt-settings-form .field-error {
+  display: block;
+  margin-top: 4px;
+  font-weight: 500;
+}
+/* Print-like cell spacing so 58mm item names are not squeezed letter by letter. */
+.receipt-preview-paper-sheet .receipt th,
+.receipt-preview-paper-sheet .receipt td {
+  padding: 4px 0;
+  font-size: inherit;
+}
+.receipt-preview-paper-sheet .receipt th + th,
+.receipt-preview-paper-sheet .receipt td + td {
+  padding-inline-start: 6px;
+}
+.receipt-preview-paper-sheet .receipt td:first-child {
+  overflow-wrap: break-word;
 }

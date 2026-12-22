@@ -10,6 +10,39 @@ export type OpsBranch = {
   public_id: string;
   name: string;
   permissions: string[];
+  /** Receipt address for this branch; null/absent → business receipt address. */
+  address?: string | null;
+};
+export type PaperWidth = "58" | "80" | "a4";
+/** Resolved receipt header (server `ReceiptSettings`), as printed on documents. */
+export type ReceiptHeader = {
+  display_name: string;
+  address: string | null;
+  phone: string | null;
+  email: string | null;
+  tax_label: string;
+  /** Null when the tax line is switched off or no registration number exists. */
+  tax_number: string | null;
+  header_note: string | null;
+  policy: string | null;
+  footer_message: string | null;
+  show_logo: boolean;
+  show_customer: boolean;
+};
+/** Editable receipt settings (`GET/PUT settings/receipt`). */
+export type ReceiptSettings = {
+  show_logo: boolean;
+  display_name: string | null;
+  address: string | null;
+  phone: string | null;
+  email: string | null;
+  show_tax_number: boolean;
+  header_note: string | null;
+  policy: string | null;
+  footer_message: string | null;
+  show_customer: boolean;
+  default_paper: PaperWidth;
+  updated_at?: string | null;
 };
 export type OpsSetup = {
   branches: OpsBranch[];
@@ -25,6 +58,12 @@ export type OpsSetup = {
   } | null;
   currency: string;
   timezone: string;
+  /** Business-level receipt header. Absent on servers that predate receipt settings. */
+  receipt?: ReceiptHeader;
+  /** Current business logo descriptor (always current, never snapshotted). */
+  logo?: { public_id: string; url: string } | null;
+  /** Paper used when a device has no saved paper preference. */
+  default_paper?: PaperWidth;
   modules: {
     pos: boolean;
     inventory: boolean;
@@ -122,6 +161,10 @@ export type SaleDocument = {
   amount_tendered: string;
   cost_total?: string;
   channel: string;
+  /** Header snapshot taken at finalize; absent on documents cached before the feature. */
+  receipt_header?: ReceiptHeader | null;
+  /** Name of the cashier who rang up the sale. */
+  cashier_name?: string | null;
   /** Null/absent for walk-in sales. Local offline receipts may carry it too. */
   customer?: {
     public_id?: string;
@@ -207,13 +250,31 @@ export type CustomerPayment = {
   customer: { public_id: string; name: string; phone: string | null };
   branch: string;
   receipt_number: string;
+  /** Current receipt header for the payment's branch (printed when created). */
+  receipt_header?: ReceiptHeader | null;
 };
-/** `POST sales/{uuid}/returns` result; the split appears for sales that used credit. */
+/**
+ * `POST sales/{uuid}/returns` result (the return document); the split appears for
+ * sales that used credit. Older servers may omit the optional fields.
+ */
 export type ReturnResult = {
+  public_id?: string;
   receipt_number: string;
   total: string;
+  tax_total?: string;
   credit_amount?: string;
   cash_amount?: string;
+  reason?: string;
+  created_at?: string;
+  lines?: {
+    name: string;
+    quantity: string;
+    total: string;
+    tax?: string;
+    restocked?: boolean | number;
+  }[];
+  /** Current receipt header for the return's branch (printed when created). */
+  receipt_header?: ReceiptHeader | null;
 };
 export const ledgerLabels: Record<LedgerType, string> = {
   opening_balance: "Opening balance",

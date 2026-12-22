@@ -22,6 +22,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { useOperations } from "../hooks/useOperations";
+import { headerForBranch, savedPaper } from "../hooks/useReceiptBranding";
 import { useCheckoutLease } from "../hooks/useCheckoutLease";
 import {
   attemptKey,
@@ -35,6 +36,7 @@ import type {
   CartLine,
   Page,
   Customer,
+  PaperWidth,
   SaleDocument,
   SalePayload,
 } from "../lib/operations";
@@ -103,7 +105,10 @@ export function CashierPage() {
   const [tab, setTab] = useState("all");
   const [category, setCategory] = useState("");
   const [shortcuts, setShortcuts] = useState<ShortcutMap>(defaultShortcuts);
-  const [printWidth, setPrintWidth] = useState<"58" | "80" | "a4">("80");
+  // This device's explicit paper choice; null → the business default from bootstrap.
+  const [paperChoice, setPaperChoice] = useState<PaperWidth | null>(null);
+  const printWidth: PaperWidth =
+    paperChoice ?? o.setup.data?.default_paper ?? "80";
   const [cacheProgress, setCacheProgress] = useState("");
   const scanner = useRef<HTMLInputElement>(null);
   const receiptRef = useRef<HTMLDivElement>(null);
@@ -180,14 +185,16 @@ export function CashierPage() {
               recent?: string[];
               compact?: boolean;
               shortcuts?: ShortcutMap;
-              width?: "58" | "80" | "a4";
+              width?: PaperWidth;
+              /** Set once the cashier picked a paper on this device. */
+              paperChosen?: boolean;
             }
           | undefined;
         setFavoriteIds(v?.favorites ?? []);
         setRecent(v?.recent ?? []);
         setCompact(v?.compact ?? false);
         if (v?.shortcuts) setShortcuts(migrateShortcuts(v.shortcuts));
-        if (v?.width) setPrintWidth(v.width);
+        setPaperChoice(savedPaper(v));
         setHydratedScope(scopeKey);
         if (!tutorial) setDialog("walkthrough");
       })
@@ -232,7 +239,7 @@ export function CashierPage() {
           recent,
           compact,
           shortcuts,
-          width: printWidth,
+          ...(paperChoice ? { width: paperChoice, paperChosen: true } : {}),
         },
       })
       .catch(setError)
@@ -242,7 +249,7 @@ export function CashierPage() {
     recent,
     compact,
     shortcuts,
-    printWidth,
+    paperChoice,
     tenant,
     user,
     ready,
@@ -609,6 +616,9 @@ export function CashierPage() {
         branch_name:
           o.setup.data.branches.find((b) => b.public_id === o.branch)?.name ??
           "",
+        // Same header the server would snapshot: business block + this branch's address.
+        receipt_header: headerForBranch(o.setup.data, { id: o.branch }),
+        cashier_name: o.me.user.name,
         currency: o.business.tenant.currency,
         finalized_at: isoNow(),
         subtotal: value.subtotal,
@@ -1461,12 +1471,17 @@ export function CashierPage() {
           Receipt paper
           <select
             value={printWidth}
-            onChange={(e) => setPrintWidth(e.target.value as typeof printWidth)}
+            onChange={(e) => setPaperChoice(e.target.value as PaperWidth)}
           >
             <option value="58">58mm thermal</option>
             <option value="80">80mm thermal</option>
             <option value="a4">A4 invoice</option>
           </select>
+          {!paperChoice && (
+            <small className="muted">
+              Using the business default from Receipt settings.
+            </small>
+          )}
         </label>
         <p className="muted">
           Printing opens your browser’s printer dialog. Silent, USB, network,

@@ -14,6 +14,7 @@ import { retryAttention, syncSales } from "../lib/posStorage";
 import { encryptRecovery, importRecovery } from "../lib/recovery";
 import { printElement } from "../lib/printing";
 import { Receipt } from "../components/Receipt";
+import { useReceiptPaper } from "../hooks/useReceiptBranding";
 import { OperationLocation } from "../components/OperationLocation";
 import { ErrorBox, Loading, Modal, PageTitle } from "../components/ui";
 
@@ -295,6 +296,7 @@ export function SyncPage() {
   const [selected, setSelected] = useState<LocalReceipt | null>(null);
   const [recovery, setRecovery] = useState<"export" | "import" | null>(null);
   const receiptRef = useRef<HTMLDivElement>(null);
+  const paper = useReceiptPaper();
   async function load() {
     const db = businessStore(tenant, user);
     try {
@@ -433,7 +435,7 @@ export function SyncPage() {
               className="button secondary full mt"
               onClick={() => {
                 try {
-                  printElement(receiptRef.current, "80");
+                  printElement(receiptRef.current, paper);
                 } catch (e) {
                   setError(e);
                 }

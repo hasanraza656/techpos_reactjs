@@ -11,7 +11,8 @@ import { scaled, formatted } from "../lib/decimal";
 import { printElement } from "../lib/printing";
 import { ErrorBox, Loading, Modal, PageTitle } from "../components/ui";
 import { OperationLocation } from "../components/OperationLocation";
-import { Receipt } from "../components/Receipt";
+import { Receipt, ReturnReceipt } from "../components/Receipt";
+import { useReceiptPaper } from "../hooks/useReceiptBranding";
 
 function localDate(timeZone: string) {
   const parts = new Intl.DateTimeFormat("en", {
@@ -206,6 +207,8 @@ function SaleDetail({
     enabled: canReturn,
   });
   const ref = useRef<HTMLDivElement>(null);
+  const returnRef = useRef<HTMLDivElement>(null);
+  const paper = useReceiptPaper();
   const [error, setError] = useState<unknown>();
   const [returning, setReturning] = useState(false);
   const [credit, setCredit] = useState<ReturnResult | null>(null);
@@ -225,7 +228,7 @@ function SaleDetail({
         className="button secondary full mt"
         onClick={() => {
           try {
-            printElement(ref.current, "80");
+            printElement(ref.current, paper);
           } catch (e) {
             setError(e);
           }
@@ -247,6 +250,27 @@ function SaleDetail({
             </>
           )}
         </div>
+      )}
+      {credit && (
+        <>
+          <details className="return-receipt mt">
+            <summary>Show return receipt</summary>
+            <ReturnReceipt ref={returnRef} result={credit} sale={document} />
+          </details>
+          <button
+            className="button secondary full mt"
+            onClick={() => {
+              try {
+                printElement(returnRef.current, paper);
+              } catch (e) {
+                setError(e);
+              }
+            }}
+          >
+            <Printer size={16} />
+            Print return receipt
+          </button>
+        </>
       )}
       {canReturn && (
         <section className="mt">

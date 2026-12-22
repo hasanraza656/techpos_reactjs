@@ -32,6 +32,7 @@ import {
 import { printElement } from "../lib/printing";
 import { ErrorBox, Loading } from "./ui";
 import { PaymentReceipt } from "./Receipt";
+import { useReceiptPaper } from "../hooks/useReceiptBranding";
 
 type Business = { name: string; currency: string; timezone: string };
 type Attempt = { fingerprint: string; key: string } | null;
@@ -351,6 +352,7 @@ function CollectForm({
   const attempt = useRef<Attempt>(null);
   const lock = useRef(false);
   const receiptRef = useRef<HTMLDivElement>(null);
+  const paper = useReceiptPaper();
   const shift = setup.shift?.branch === branch ? setup.shift : null;
   const owed = (() => {
     try {
@@ -425,7 +427,7 @@ function CollectForm({
             className="button secondary"
             onClick={() => {
               try {
-                printElement(receiptRef.current, "80");
+                printElement(receiptRef.current, paper);
               } catch (e) {
                 setError(e);
               }
