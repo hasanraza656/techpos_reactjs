@@ -5125,3 +5125,238 @@ th.num {
 .variant-error-line {
   display: block;
 }
+
+/* ───────────── Refund methods and exchanges (2C-3) ───────────── */
+.refund-methods {
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  padding: 12px 14px;
+  margin-block: 16px;
+  min-inline-size: 0;
+}
+.refund-methods legend {
+  font-weight: 650;
+  padding-inline: 6px;
+}
+.refund-suggested {
+  font-size: 13px;
+  margin-block: 0 6px;
+}
+.refund-row {
+  padding-block: 8px 12px;
+  border-block-end: 1px solid var(--line);
+}
+.refund-row:last-of-type {
+  border-block-end: 0;
+}
+.refund-row-fields {
+  align-items: start;
+}
+.refund-cap {
+  display: block;
+  font-size: 12.5px;
+}
+.refund-cap.over {
+  color: var(--warn);
+  font-weight: 600;
+}
+.refund-actions {
+  margin-block-start: 6px;
+}
+.refund-sum {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 12px;
+  margin-block-start: 10px;
+  padding: 8px 10px;
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+}
+.refund-sum strong {
+  margin-inline-start: auto;
+}
+.refund-sum small {
+  flex-basis: 100%;
+  font-weight: 600;
+}
+.refund-sum.ok small {
+  color: var(--green);
+}
+.refund-sum.off small {
+  color: var(--danger);
+}
+.refund-khata {
+  margin-block: 4px 0;
+  font-size: 13.5px;
+}
+.refund-khata-chooser {
+  margin-block-start: 6px;
+  padding: 8px 10px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--r-sm);
+}
+.refund-blocker {
+  font-size: 13px;
+  font-weight: 600;
+}
+.refund-list {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+}
+.refund-list li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: 13.5px;
+}
+.refund-list li bdi:first-of-type {
+  margin-inline-start: auto;
+  font-weight: 600;
+}
+.refund-list li small {
+  flex-basis: 100%;
+  color: var(--muted);
+  text-align: end;
+}
+.prior-return {
+  padding-block: 10px;
+  border-block-end: 1px solid var(--line);
+}
+.exchange-credit {
+  margin-block: 8px;
+  padding: 10px 12px;
+  border: 1.5px dashed var(--warn);
+  border-radius: var(--r-md);
+  background: var(--warn-bg);
+  color: var(--text);
+}
+.exchange-credit > .row strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--warn);
+}
+.exchange-credit > small {
+  color: var(--muted);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+.exchange-credit ul {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+.exchange-credit li {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13.5px;
+  padding-block: 3px;
+}
+.exchange-credit li > bdi {
+  white-space: nowrap;
+  font-weight: 600;
+}
+.exchange-serials {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.exchange-credit-total {
+  margin-block-start: 6px;
+  padding-block-start: 6px;
+  border-block-start: 1px solid color-mix(in srgb, var(--warn) 30%, transparent);
+  font-size: 14px;
+}
+.cart-summary > .exchange-summary {
+  display: block;
+  margin-block-end: 4px;
+}
+.exchange-summary .summary-row,
+.exchange-totals .summary-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 14.5px;
+  color: var(--muted);
+  margin-block-end: 6px;
+}
+.exchange-net strong {
+  color: var(--text);
+  font-size: 16px;
+}
+.exchange-net.refund strong {
+  color: var(--warn);
+}
+.exchange-net.pay strong:last-child {
+  font-family: var(--font-display);
+  font-size: 20px;
+}
+.exchange-hint {
+  font-size: 13.5px;
+  margin-block: 6px;
+}
+.cart-actions {
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.exchange-unavailable {
+  display: block;
+  font-size: 12.5px;
+  text-align: end;
+}
+.exchange-search {
+  margin-block-end: 12px;
+}
+.exchange-list-title {
+  font-size: 14px;
+  margin-block: 14px 6px;
+}
+.exchange-sales {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-block-size: 46vh;
+  overflow: auto;
+}
+.exchange-sales .list-row {
+  inline-size: 100%;
+}
+.exchange-sale-head {
+  margin-block: 8px;
+  overflow-wrap: anywhere;
+}
+.exchange-items {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 8px 10px;
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+}
+.exchange-items li {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13.5px;
+}
+.exchange-totals {
+  padding: 10px 12px;
+  margin-block-end: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}
+.exchange-totals .exchange-net {
+  margin-block: 8px 0;
+  padding-block-start: 8px;
+  border-block-start: 2px dashed var(--line-strong);
+}
+.receipt-section {
+  margin-block: 4px;
+}
+.receipt-refunds .receipt-text-line {
+  padding-inline-start: 8px;
+}

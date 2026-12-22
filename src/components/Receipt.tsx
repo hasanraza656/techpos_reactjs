@@ -10,6 +10,9 @@ import { headerForBranch, useReceiptBranding } from "../hooks/useReceiptBranding
 import { message, receiptLanguage } from "../i18n/core";
 import type { MessageKey, ReceiptLanguage } from "../i18n/core";
 import { looksLikeImei, receiptDate } from "../lib/serials";
+import { decimalText } from "../lib/refunds";
+import type { RefundRow } from "../lib/refunds";
+import { formatted, scaled } from "../lib/decimal";
 // Server rows are UTC "YYYY-MM-DD HH:MM:SS"; Safari rejects the space form.
 function receiptTime(value: string) {
   const iso = value.includes("T") ? value : value.replace(" ", "T");
@@ -89,11 +92,49 @@ function receiptLabels(lang: ReceiptLanguage): Labels {
   };
 }
 const methodKey = (method: string): MessageKey | null =>
-  (["cash", "credit", "external_card", "bank_transfer"] as const).includes(
-    method as "cash",
-  )
+  (
+    ["cash", "credit", "external_card", "bank_transfer", "exchange_credit"] as const
+  ).includes(method as "cash")
     ? (`method.${method}` as MessageKey)
     : null;
+const refundKey = (method: string): MessageKey | null =>
+  (
+    ["cash", "card", "bank_transfer", "wallet", "credit", "exchange"] as const
+  ).includes(method as "cash")
+    ? (`refund.m.${method}` as MessageKey)
+    : null;
+/** Refund rows of a return: "Cash: 500.00", "Card: 1500.00 · 4421". */
+function RefundLines({
+  refunds,
+  t,
+  skipExchange = false,
+}: {
+  refunds: RefundRow[];
+  t: Labels;
+  skipExchange?: boolean;
+}) {
+  const rows = refunds.filter((r) => !skipExchange || r.method !== "exchange");
+  if (!rows.length) return null;
+  return (
+    <p className="receipt-refunds">
+      {t.l("receipt.refundedBy")}:
+      {rows.map((r, i) => {
+        const key = refundKey(r.method);
+        return (
+          <span key={i} className="receipt-text-line">
+            {key ? t.l(key) : r.method.replaceAll("_", " ")}: <V>{r.amount}</V>
+            {r.reference && (
+              <>
+                {" "}
+                · {t.l("receipt.reference")}: <V>{r.reference}</V>
+              </>
+            )}
+          </span>
+        );
+      })}
+    </p>
+  );
+}
 /** IMEI / serial numbers under an item, one per line (always LTR). */
 function SerialLines({ serials, t }: { serials?: string[]; t: Labels }) {
   if (!serials?.length) return null;
@@ -286,6 +327,17 @@ export const Receipt = forwardRef<
     sale.receipt_header ?? headerForBranch(setup, { name: sale.branch_name });
   const t = receiptLabels(receiptLanguage(header?.language));
   const credit = sale.payments.some((p) => p.method === "credit");
+  // Exchange: the returned items it replaced and the part of their value used here.
+  const exchange = sale.exchange?.return ? sale.exchange : null;
+  let applied = "";
+  if (exchange)
+    try {
+      const value = scaled(exchange.return_value);
+      const total = scaled(exchange.new_total);
+      applied = formatted(value < total ? value : total);
+    } catch {
+      applied = exchange.return_value;
+    }
   return (
     <div className="receipt receipt-paper" ref={ref} {...paperProps(t.lang)}>
       <ReceiptHead
@@ -323,6 +375,52 @@ export const Receipt = forwardRef<
         </p>
       )}
       <div className="receipt-rule" />
+      {exchange && (
+        <>
+          <p className="receipt-section">
+            <strong>{t.l("receipt.returnedItems")}</strong>
+            <br />
+            <small>
+              {t.l("receipt.creditNote")}: <V>{exchange.return.receipt_number}</V>
+              <br />
+              {t.l("receipt.originalSale")}:{" "}
+              <V>{exchange.return.sale.receipt_number}</V>
+            </small>
+          </p>
+          <table className="receipt-returned">
+            <thead>
+              <tr>
+                <th>{t.l("receipt.itemReturned")}</th>
+                <th>{t.l("receipt.qty")}</th>
+                <th>{t.l("receipt.amount")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {exchange.return.lines.map((l, i) => (
+                <tr key={i}>
+                  <td>
+                    <span dir="auto">{l.name}</span>
+                    <SerialLines serials={l.serials} t={t} />
+                  </td>
+                  <td>
+                    <V>{decimalText(l.quantity, 3)}</V>
+                  </td>
+                  <td>
+                    <V>−{decimalText(l.total)}</V>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p>
+            {t.l("receipt.returnedValue")}: <V>−{exchange.return_value}</V>
+          </p>
+          <div className="receipt-rule" />
+          <p className="receipt-section">
+            <strong>{t.l("receipt.newItems")}</strong>
+          </p>
+        </>
+      )}
       <table>
         <thead>
           <tr>
@@ -396,6 +494,27 @@ export const Receipt = forwardRef<
       <p>
         {t.l("receipt.change")}: <V>{sale.change_due}</V>
       </p>
+      {exchange && (
+        <>
+          <div className="receipt-rule" />
+          <p className="receipt-exchange">
+            {t.l("receipt.exchangeApplied")}: <V>−{applied}</V>
+            <br />
+            <strong>
+              {exchange.direction === "refund"
+                ? t.l("receipt.netRefunded")
+                : t.l("receipt.netPaid")}
+              :{" "}
+              <V>
+                {sale.currency} {exchange.direction === "even" ? "0.00" : exchange.net}
+              </V>
+            </strong>
+          </p>
+          {exchange.direction === "refund" && (
+            <RefundLines refunds={exchange.return.refunds} t={t} skipExchange />
+          )}
+        </>
+      )}
       {credit && sale.customer?.balance_after != null && (
         <>
           <div className="receipt-rule" />
@@ -485,10 +604,10 @@ export const ReturnReceipt = forwardRef<
                     <SerialLines serials={l.serials} t={t} />
                   </td>
                   <td>
-                    <V>{l.quantity}</V>
+                    <V>{decimalText(l.quantity, 3)}</V>
                   </td>
                   <td>
-                    <V>{l.total}</V>
+                    <V>{decimalText(l.total)}</V>
                   </td>
                 </tr>
               ))}
@@ -508,13 +627,24 @@ export const ReturnReceipt = forwardRef<
           {sale.currency} {result.total}
         </V>
       </p>
-      {(result.credit_amount !== undefined ||
-        result.cash_amount !== undefined) && (
-        <p className="receipt-khata">
-          {t.l("receipt.offKhata")}: <V>{result.credit_amount ?? "0.00"}</V>
-          <br />
-          {t.l("receipt.cashPaidOut")}:{" "}
-          <V>{result.cash_amount ?? result.total}</V>
+      {result.refunds?.length ? (
+        <RefundLines refunds={result.refunds} t={t} />
+      ) : (
+        (result.credit_amount !== undefined ||
+          result.cash_amount !== undefined) && (
+          <p className="receipt-khata">
+            {t.l("receipt.offKhata")}: <V>{result.credit_amount ?? "0.00"}</V>
+            <br />
+            {t.l("receipt.cashPaidOut")}:{" "}
+            <V>{result.cash_amount ?? result.total}</V>
+          </p>
+        )
+      )}
+      {result.exchange?.sale && (
+        <p>
+          <small>
+            {t.l("receipt.exchangeSale")}: <V>{result.exchange.sale.receipt_number}</V>
+          </small>
         </p>
       )}
       {result.reason && (

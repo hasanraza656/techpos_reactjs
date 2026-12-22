@@ -20,6 +20,7 @@ import {
   Settings2,
   X,
   Wallet,
+  Repeat,
 } from "lucide-react";
 import { useOperations } from "../hooks/useOperations";
 import { headerForBranch, savedPaper } from "../hooks/useReceiptBranding";
@@ -38,9 +39,20 @@ import type {
   Page,
   Customer,
   PaperWidth,
+  ReturnResult,
   SaleDocument,
   SalePayload,
 } from "../lib/operations";
+import { exchangeNet } from "../lib/refunds";
+import type { ExchangeCredit, ExchangeResult, WireRefund } from "../lib/refunds";
+import { CustomerLookup } from "../components/CustomerLookup";
+import {
+  ExchangeCreditBlock,
+  ExchangeSettle,
+  ExchangeSummaryRows,
+  FindSaleDialog,
+  ReturnDoneDialog,
+} from "../components/ExchangeReturn";
 import { json, ApiError, useClient } from "../lib/api";
 import { businessStore } from "../lib/offline";
 import { networkFailure, readSnapshot } from "../lib/sessionCache";
@@ -91,6 +103,7 @@ type DialogName =
   | "new"
   | "shift"
   | "walkthrough"
+  | "exchange"
   | null;
 export function CashierPage() {
   const { t } = useI18n();
@@ -131,6 +144,15 @@ export function CashierPage() {
   const [serialFor, setSerialFor] = useState<Product | null>(null);
   // Product group whose "Choose a variant" dialog is open (model / colour / storage).
   const [variantChoice, setVariantChoice] = useState<VariantChoice | null>(
+    null,
+  );
+  // Exchange / return: items coming back, shown as a credit block in the cart (online only).
+  const [exchange, setExchange] = useState<ExchangeCredit | null>(null);
+  const [returnDone, setReturnDone] = useState<{
+    result: ReturnResult;
+    sale: SaleDocument;
+  } | null>(null);
+  const exchangeAttempt = useRef<{ fingerprint: string; key: string } | null>(
     null,
   );
   const scanner = useRef<HTMLInputElement>(null);
@@ -573,6 +595,15 @@ export function CashierPage() {
       }),
     );
   }
+  // Exchanges/returns need internet, a real (non-practice) sale and the Returns module.
+  // modules.returns is absent on servers that predate it: treat that as allowed.
+  const exchangeBlocked = !online
+    ? t("exchange.offline")
+    : practice
+      ? t("exchange.practice")
+      : o.setup.data?.modules.returns === false
+        ? t("exchange.moduleOff")
+        : "";
   function focusSearch() {
     scanner.current?.focus();
     scanner.current?.select();
@@ -584,7 +615,11 @@ export function CashierPage() {
       );
       return;
     }
-    if (cart.length && !totals.error) {
+    if (exchange && !online) {
+      setError(new Error(t("exchange.offline")));
+      return;
+    }
+    if ((cart.length || exchange) && !totals.error) {
       if (customer && creditLookup && online)
         freshCustomer.refetch().catch(() => {});
       setDialog("payment");
@@ -674,27 +709,9 @@ export function CashierPage() {
         10,
         t("pos.cartDiscount"),
       );
-      payments = payments.map((p) => {
-        const amount = wireDecimal(p.amount, 2, 10, t("pos.paymentAmount"));
-        if (p.method === "cash" || p.method === "credit")
-          return { method: p.method, amount };
-        const reference = (p.reference ?? "").trim();
-        if (!reference)
-          throw new Error(t("pos.needsReference"));
-        if (reference.length > 120)
-          throw new Error(t("pos.referenceTooLong"));
-        return { method: p.method, amount, reference };
-      });
-      const zeroCashSale =
-        scaled(value.total) === 0n &&
-        payments.length === 1 &&
-        payments[0].method === "cash";
-      if (!zeroCashSale && payments.some((p) => scaled(p.amount) <= 0n))
-        throw new Error(t("pos.amountPositive"));
-      let paid = 0n;
-      for (const p of payments) paid += scaled(p.amount);
-      if (paid < scaled(value.total))
-        throw new Error(t("pos.belowTotal"));
+      const tender = normalizeTenders(payments, value.total);
+      payments = tender.payments;
+      const paid = tender.paid;
       const onCredit = payments.some((p) => p.method === "credit");
       const approval = onCredit
         ? checkCredit({
@@ -881,6 +898,190 @@ export function CashierPage() {
       focusSearch();
     }
   }
+  function openExchange() {
+    if (exchangeBlocked) setError(new Error(exchangeBlocked));
+    else {
+      setError(undefined);
+      setDialog("exchange");
+    }
+  }
+  /** Returned items picked: they join the cart as a credit; the sale's customer comes along. */
+  async function pickExchange(credit: ExchangeCredit) {
+    setExchange(credit);
+    exchangeAttempt.current = null;
+    setDialog(null);
+    focusSearch();
+    const owner = credit.sale.customer;
+    if (customer || !owner?.public_id) return;
+    const epoch = saleEpoch.current;
+    try {
+      const rows = await ops<Page<Customer>>(
+        "customers?" + query({ branch: o.branch, q: owner.phone || owner.name }),
+      );
+      const found = rows.data.find((c) => c.public_id === owner.public_id);
+      if (found && epoch === saleEpoch.current)
+        setCustomer((current) => current ?? found);
+    } catch {
+      // Not fatal: the cashier can choose the customer by hand.
+    }
+  }
+  function clearSale() {
+    saleEpoch.current++;
+    setCart([]);
+    setDiscount("0.00");
+    setCustomer(null);
+    setExchange(null);
+    setDialog(null);
+  }
+  /**
+   * One server call for an exchange (return + new sale, linked), or a plain return when the
+   * customer takes nothing new. Online only; an unchanged retry reuses the idempotency key.
+   */
+  async function settleExchange(settlement: {
+    payments?: SalePayload["payments"];
+    refunds?: WireRefund[];
+    overrideReason?: string;
+  }) {
+    const shift = o.setup.data?.shift;
+    if (!exchange || lock.current || !checkoutLease.held || !totals.value) return;
+    lock.current = true;
+    setBusy(true);
+    setError(undefined);
+    try {
+      if (!online) throw new Error(t("exchange.offline"));
+      if (!shift || shift.branch !== o.branch)
+        throw new Error(t("pos.openShiftForSale"));
+      const ex = exchange;
+      const refunds = settlement.refunds;
+      if (!cart.length) {
+        // Nothing new: a normal return with its refund methods.
+        const khata = refunds?.some((r) => r.method === "credit");
+        const body = {
+          shift: shift.public_id,
+          reason: ex.reason,
+          lines: ex.lines,
+          ...(refunds ? { refunds } : {}),
+          ...(khata && !ex.sale.customer?.public_id && customer
+            ? { customer: customer.public_id }
+            : {}),
+        };
+        const result = await ops<ReturnResult>(
+          `sales/${ex.sale.public_id}/returns`,
+          json("POST", {
+            idempotency_key: attemptKey(exchangeAttempt, body),
+            ...body,
+          }),
+        );
+        exchangeAttempt.current = null;
+        clearSale();
+        setReturnDone({ result, sale: ex.sale });
+      } else {
+        const value = totals.value;
+        const net = exchangeNet(ex, value.total);
+        let payments: SalePayload["payments"] | undefined;
+        let approval: string | undefined;
+        if (net.direction === "pay") {
+          const tender = normalizeTenders(settlement.payments ?? [], net.amount);
+          payments = tender.payments;
+          const onCredit = payments.some((p) => p.method === "credit");
+          approval = onCredit
+            ? checkCredit({
+                payments,
+                total: net.amount,
+                online,
+                practice,
+                access: credit,
+                hasCustomer: !!customer,
+                info: creditInfo,
+                currency: o.business.tenant.currency,
+                overrideReason: settlement.overrideReason,
+              })
+            : undefined;
+          const cash = payments
+            .filter((p) => p.method === "cash")
+            .reduce((a, p) => a + scaled(p.amount), 0n);
+          if (tender.paid - scaled(net.amount) > cash)
+            throw new Error(t("pos.changeFromCash"));
+        }
+        const body = {
+          branch: o.branch,
+          shift: shift.public_id,
+          sale: ex.sale.public_id,
+          reason: ex.reason,
+          return_lines: ex.lines,
+          new_sale: {
+            warehouse: o.warehouse,
+            customer: customer?.public_id ?? null,
+            lines: wireSaleLines(cart, customer?.price_tier),
+            cart_discount: wireDecimal(discount, 2, 10, t("pos.cartDiscount")),
+            expected_total: value.total,
+            ...(approval ? { credit_override_reason: approval } : {}),
+          },
+          ...(payments
+            ? { settlement: { payments } }
+            : refunds
+              ? { settlement: { refunds } }
+              : {}),
+        };
+        let result: ExchangeResult;
+        try {
+          result = await ops<ExchangeResult>(
+            "exchanges",
+            json("POST", {
+              idempotency_key: attemptKey(exchangeAttempt, body),
+              ...body,
+            }),
+          );
+        } catch (e) {
+          if (networkFailure(e)) throw new Error(t("exchange.dropped"));
+          throw e;
+        }
+        exchangeAttempt.current = null;
+        clearSale();
+        setReceipt({
+          id: result.sale.public_id,
+          // Kept for the receipt record shape; exchanges never enter the offline outbox.
+          payload: {
+            idempotency_key: result.exchange.public_id,
+            branch: body.branch,
+            warehouse: body.new_sale.warehouse,
+            shift: body.shift,
+            customer: body.new_sale.customer,
+            lines: body.new_sale.lines,
+            cart_discount: body.new_sale.cart_discount,
+            expected_total: body.new_sale.expected_total,
+            payments: payments ?? [],
+            channel: "online",
+          },
+          document: result.sale,
+          status: "synced",
+          createdAt: isoNow(),
+        });
+      }
+      for (const key of [
+        "pos-products",
+        "operations-bootstrap",
+        "pos-customer-credit",
+        "pos-customers",
+        "customers",
+        "customer-ledger",
+        "serials-available",
+        "sale-history",
+        "sale-document",
+        "exchange-sales",
+        "return-preview",
+        "report-summary",
+        "overview-today",
+      ])
+        client.invalidateQueries({ queryKey: [key] });
+    } catch (e) {
+      setError(networkFailure(e) ? new Error(t("exchange.dropped")) : e);
+    } finally {
+      lock.current = false;
+      setBusy(false);
+      focusSearch();
+    }
+  }
   useEffect(() => {
     if (!online || !ready) return;
     const run = () =>
@@ -895,13 +1096,14 @@ export function CashierPage() {
     search: focusSearch,
     customers: () => setDialog("customer"),
     discount: () => setDialog("discount"),
-    hold: () => cart.length && setDialog("hold"),
+    hold: () => cart.length && !exchange && setDialog("hold"),
     held: () => setDialog("held"),
     payment: showPayment,
     cash: () =>
-      online && totals.value
+      online && totals.value && !exchange
         ? finish([{ method: "cash", amount: totals.value.total }])
         : showPayment(),
+    exchange: openExchange,
     calculator: () => setDialog("calculator"),
     guide: () => setDialog("guide"),
     checkout: showPayment,
@@ -918,7 +1120,12 @@ export function CashierPage() {
   useShortcuts(
     shortcuts,
     actions,
-    !!dialog || !!receipt || busy || !!serialFor || !!variantChoice,
+    !!dialog ||
+      !!receipt ||
+      !!returnDone ||
+      busy ||
+      !!serialFor ||
+      !!variantChoice,
   );
   useEffect(() => {
     if (!receipt) return;
@@ -997,7 +1204,7 @@ export function CashierPage() {
         <button
           className="icon-button"
           aria-label={t("pos.clearCart")}
-          disabled={!cart.length}
+          disabled={!cart.length && !exchange}
           onClick={() => setDialog("new")}
         >
           <Trash2 size={17} />
@@ -1038,13 +1245,33 @@ export function CashierPage() {
           {t("pos.serialOfflineCart")}
         </div>
       )}
+      {exchange && !online && (
+        <div className="alert warn compact" role="status">
+          {t("exchange.offline")}
+        </div>
+      )}
       <div className="cart-items">
+        {exchange && (
+          <ExchangeCreditBlock
+            credit={exchange}
+            currency={o.business.tenant.currency}
+            onRemove={() => {
+              setExchange(null);
+              exchangeAttempt.current = null;
+              focusSearch();
+            }}
+          />
+        )}
         {!cart.length ? (
-          <div className="empty">
-            <ScanBarcode size={36} />
-            <h3>{t("pos.readyNext")}</h3>
-            <p>{t("pos.scanOrChoose")}</p>
-          </div>
+          exchange ? (
+            <p className="muted exchange-hint">{t("exchange.addNewHint")}</p>
+          ) : (
+            <div className="empty">
+              <ScanBarcode size={36} />
+              <h3>{t("pos.readyNext")}</h3>
+              <p>{t("pos.scanOrChoose")}</p>
+            </div>
+          )
         ) : (
           cart.map((l, i) => (
             <article className="cart-line" key={l.product.public_id}>
@@ -1221,19 +1448,33 @@ export function CashierPage() {
             <bdi>{totals.value?.total ?? "—"}</bdi>
           </strong>
         </div>
+        {exchange && (
+          <ExchangeSummaryRows
+            credit={exchange}
+            newTotal={totals.value?.total ?? null}
+            currency={o.business.tenant.currency}
+          />
+        )}
         <ErrorBox error={totals.error} />
         <button
           className="button full pay-button"
-          disabled={!cart.length || busy || !validShift || !!totals.error}
+          disabled={
+            (!cart.length && !exchange) ||
+            busy ||
+            !validShift ||
+            !!totals.error ||
+            (!!exchange && !online)
+          }
           onClick={showPayment}
         >
           <Wallet size={19} />
-          {t("pos.takePayment")} <kbd>{shortcuts.payment}</kbd>
+          {exchange ? t("exchange.settle") : t("pos.takePayment")}{" "}
+          <kbd>{shortcuts.payment}</kbd>
         </button>
-        <div className="row between">
+        <div className="row between cart-actions">
           <button
             className="text-button"
-            disabled={!cart.length}
+            disabled={!cart.length || !!exchange}
             onClick={() => setDialog("hold")}
           >
             <Pause size={15} />
@@ -1243,7 +1484,21 @@ export function CashierPage() {
             <RotateCcw size={15} />
             {t("pos.heldSales")}
           </button>
+          <button
+            className="text-button"
+            disabled={!!exchangeBlocked || busy}
+            title={exchangeBlocked || undefined}
+            onClick={openExchange}
+          >
+            <Repeat size={15} />
+            {t("exchange.button")}
+          </button>
         </div>
+        {exchangeBlocked && (
+          <small className="muted exchange-unavailable">
+            {exchangeBlocked}
+          </small>
+        )}
       </div>
     </>
   );
@@ -1299,7 +1554,7 @@ export function CashierPage() {
           warehouse={o.warehouse}
           onBranch={o.setBranch}
           onWarehouse={o.setWarehouse}
-          disabled={!!cart.length || busy}
+          disabled={!!cart.length || !!exchange || busy}
         />
         <button className="button secondary" onClick={() => setDialog("shift")}>
           {shift?.branch === o.branch
@@ -1607,28 +1862,76 @@ export function CashierPage() {
         onOpenChange={(v) => {
           if (!v) setDialog(null);
         }}
-        title={t("pos.takePayment")}
+        title={exchange ? t("exchange.settleTitle") : t("pos.takePayment")}
         description={
-          practice
-            ? t("pos.paymentDescPractice")
-            : online
-              ? t("pos.paymentDescOnline")
-              : t("pos.paymentDescOffline")
+          exchange
+            ? t("exchange.settleDesc")
+            : practice
+              ? t("pos.paymentDescPractice")
+              : online
+                ? t("pos.paymentDescOnline")
+                : t("pos.paymentDescOffline")
         }
       >
-        {totals.value && (
-          <PaymentForm
-            total={totals.value.total}
-            currency={o.business.tenant.currency}
-            busy={busy}
-            online={online}
-            error={error}
-            credit={creditTender}
-            creditNote={creditNote}
-            onSubmit={finish}
-          />
-        )}
+        {totals.value &&
+          (exchange ? (
+            <ExchangeSettle
+              credit={exchange}
+              newTotal={cart.length ? totals.value.total : "0.00"}
+              currency={o.business.tenant.currency}
+              busy={busy}
+              error={error}
+              creditAllowed={!!o.setup.data.modules.customer_credit}
+              creditTo={exchange.sale.customer?.name ?? customer?.name ?? null}
+              onRefund={(refunds) => settleExchange({ refunds })}
+              onEven={() => settleExchange({})}
+              payForm={
+                <PaymentForm
+                  total={exchangeNet(exchange, totals.value.total).amount}
+                  currency={o.business.tenant.currency}
+                  busy={busy}
+                  online={online}
+                  error={error}
+                  credit={creditTender}
+                  creditNote={creditNote}
+                  onSubmit={(payments, overrideReason) =>
+                    settleExchange({ payments, overrideReason })
+                  }
+                />
+              }
+            />
+          ) : (
+            <PaymentForm
+              total={totals.value.total}
+              currency={o.business.tenant.currency}
+              busy={busy}
+              online={online}
+              error={error}
+              credit={creditTender}
+              creditNote={creditNote}
+              onSubmit={finish}
+            />
+          ))}
       </Modal>
+      <FindSaleDialog
+        open={dialog === "exchange"}
+        branch={o.branch}
+        timezone={o.business.tenant.timezone}
+        onPick={pickExchange}
+        onClose={() => {
+          setDialog(null);
+          focusSearch();
+        }}
+      />
+      <ReturnDoneDialog
+        done={returnDone}
+        paper={printWidth}
+        onClose={() => {
+          setReturnDone(null);
+          setError(undefined);
+          focusSearch();
+        }}
+      />
       <Modal
         open={dialog === "discount"}
         onOpenChange={(v) => {
@@ -1684,11 +1987,7 @@ export function CashierPage() {
         <button
           className="button full mt"
           onClick={() => {
-            saleEpoch.current++;
-            setCart([]);
-            setCustomer(null);
-            setDiscount("0.00");
-            setDialog(null);
+            clearSale();
             focusSearch();
           }}
         >
@@ -1883,7 +2182,9 @@ export function CashierPage() {
         title={
           practice
             ? t("pos.practiceComplete")
-            : receipt?.status === "synced"
+            : receipt?.document.exchange
+              ? t("exchange.done")
+              : receipt?.status === "synced"
               ? t("pos.saleCompleted")
               : receipt?.status === "attention"
                 ? t("pos.saleNeedsReview")
@@ -1991,6 +2292,62 @@ function checkCredit({
   if (reason.length < 5 || reason.length > 500)
     throw new Error(tr("pos.overrideReasonNeeded"));
   return reason;
+}
+/**
+ * Canonical tender rows (amounts, references) and what they add up to. Throws a
+ * cashier-readable error when a row is invalid or the rows do not cover `total`.
+ */
+function normalizeTenders(rows: SalePayload["payments"], total: string) {
+  const payments = rows.map((p) => {
+    const amount = wireDecimal(p.amount, 2, 10, tr("pos.paymentAmount"));
+    if (p.method === "cash" || p.method === "credit")
+      return { method: p.method, amount };
+    const reference = (p.reference ?? "").trim();
+    if (!reference) throw new Error(tr("pos.needsReference"));
+    if (reference.length > 120) throw new Error(tr("pos.referenceTooLong"));
+    return { method: p.method, amount, reference };
+  });
+  const zeroCashSale =
+    scaled(total) === 0n && payments.length === 1 && payments[0].method === "cash";
+  if (!zeroCashSale && payments.some((p) => scaled(p.amount) <= 0n))
+    throw new Error(tr("pos.amountPositive"));
+  let paid = 0n;
+  for (const p of payments) paid += scaled(p.amount);
+  if (paid < scaled(total)) throw new Error(tr("pos.belowTotal"));
+  return { payments, paid };
+}
+/** Cart lines in the `POST sales` line shape (canonical decimals, one serial per unit). */
+function wireSaleLines(cart: CartLine[], tier?: string) {
+  return cart.map((l) => {
+    if (
+      isSerialized(l.product) &&
+      scaled(l.quantity, 3) !== BigInt(l.serials?.length ?? 0) * 1000n
+    )
+      throw new Error(
+        tr("pos.serialMissing", {
+          name: l.product.name,
+          count: l.serials?.length ?? 0,
+          quantity: l.quantity.replace(/\.0+$/, ""),
+        }),
+      );
+    return {
+      product: l.product.public_id,
+      quantity: wireDecimal(
+        l.quantity,
+        3,
+        7,
+        tr("pos.quantityFor", { name: l.product.name }),
+      ),
+      discount: wireDecimal(
+        l.discount,
+        2,
+        10,
+        tr("pos.discountFor", { name: l.product.name }),
+      ),
+      expected_unit_price: linePrice(l.product, tier),
+      ...(isSerialized(l.product) ? { serials: l.serials ?? [] } : {}),
+    };
+  });
 }
 // Canonicalize a cashier-typed decimal ("5." -> "5.000") within the server's digit limits.
 function wireDecimal(
@@ -2284,88 +2641,6 @@ function PaymentForm({
           : t("pos.completeSale")}
       </button>
     </form>
-  );
-}
-function CustomerLookup({
-  branch,
-  online,
-  showCredit,
-  onChoose,
-}: {
-  branch: string;
-  online: boolean;
-  showCredit: boolean;
-  onChoose: (c: Customer | null) => void;
-}) {
-  const { t } = useI18n();
-  const [search, setSearch] = useState("");
-  const [term, setTerm] = useState("");
-  useEffect(() => {
-    const timer = setTimeout(() => setTerm(search.trim()), 250);
-    return () => clearTimeout(timer);
-  }, [search]);
-  const customers = useQuery({
-    queryKey: ["pos-customers", branch, term],
-    queryFn: () =>
-      ops<Page<Customer>>("customers?" + query({ branch, q: term })),
-    enabled: online,
-  });
-  return (
-    <>
-      <button className="button secondary full" onClick={() => onChoose(null)}>
-        {t("pos.continueWalkIn")}
-      </button>
-      {online ? (
-        <>
-          <label>
-            {t("pos.customerSearch")}
-            <input
-              autoFocus
-              dir="auto"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-          </label>
-          <ErrorBox error={customers.error} />
-          {customers.isPending ? (
-            <Loading />
-          ) : !customers.data?.data.length ? (
-            <p className="empty">{t("pos.noCustomers")}</p>
-          ) : (
-            customers.data.data.map((c) => {
-              const khata = creditState(c);
-              return (
-                <button
-                  className="list-row customer-result"
-                  key={c.public_id}
-                  onClick={() => onChoose(c)}
-                >
-                  <div>
-                    <strong>
-                      <bdi>{c.name}</bdi>
-                    </strong>
-                    <small>
-                      <bdi>{c.phone ?? c.email ?? c.price_tier}</bdi>
-                    </small>
-                    {showCredit && khata.enabled && (
-                      <small>
-                        {t("pos.khataLine", {
-                          balance: formatted(khata.balance),
-                          available: formatted(khata.available),
-                        })}
-                      </small>
-                    )}
-                  </div>
-                  <span className="neutral-pill">{c.price_tier}</span>
-                </button>
-              );
-            })
-          )}
-        </>
-      ) : (
-        <p className="muted mt">{t("pos.offlineCustomers")}</p>
-      )}
-    </>
   );
 }
 function HeldCarts({

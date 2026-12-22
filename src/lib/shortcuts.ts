@@ -14,6 +14,7 @@ export const defaultShortcuts = {
   // Ctrl+N opens a browser window in Chrome/Edge before the page can intercept it.
   newSale: "Ctrl+B",
   quickSearch: "Ctrl+K",
+  exchange: "Ctrl+E",
 };
 export type ShortcutAction = keyof typeof defaultShortcuts;
 export type ShortcutMap = Record<ShortcutAction, string>;
@@ -31,6 +32,7 @@ export const shortcutLabels: Record<ShortcutAction, string> = {
   print: "Print last receipt",
   newSale: "New sale (confirmation)",
   quickSearch: "Focus product search",
+  exchange: "Exchange / return",
 };
 // Keys the browser handles itself; pages cannot reliably intercept them.
 const reservedShortcuts = [

@@ -1,5 +1,6 @@
 import { api } from "./api";
 import { scaled } from "./decimal";
+import type { RefundRow } from "./refunds";
 export type Page<T> = {
   data: T[];
   current_page: number;
@@ -81,6 +82,10 @@ export type OpsSetup = {
     suppliers?: boolean;
     /** Purchase orders and goods receipts (needs suppliers + inventory). */
     purchases?: boolean;
+    /** Returns and exchanges. Absent on servers that predate it. */
+    returns?: boolean;
+    /** Repair tickets. Absent on servers that predate it. */
+    repairs?: boolean;
   };
   /** Expiry warning window. Absent on servers that predate expiry tracking. */
   inventory_settings?: { expiry_warning_days: number };
@@ -244,6 +249,41 @@ export type SaleDocument = {
     reference: string | null;
     verification: string;
   }[];
+  /** Returns already recorded against this sale (servers with refund methods). */
+  returns?: {
+    public_id: string;
+    receipt_number: string;
+    total: string;
+    created_at: string;
+    refunds: RefundRow[];
+    /** Exchange this return was part of. */
+    exchange: string | null;
+  }[];
+  /** Set when this sale is the new sale of an exchange: the returned items it replaced. */
+  exchange?: {
+    public_id: string;
+    return_value: string;
+    new_total: string;
+    net: string;
+    direction: "pay" | "refund" | "even";
+    created_at: string;
+    return: {
+      public_id: string;
+      receipt_number: string;
+      total: string;
+      tax_total: string;
+      sale: { public_id: string; receipt_number: string };
+      refunds: RefundRow[];
+      lines: {
+        name: string;
+        quantity: string | number;
+        total: string | number;
+        tax: string | number;
+        restocked?: boolean | number;
+        serials?: string[];
+      }[];
+    };
+  } | null;
 };
 export type LedgerType =
   | "opening_balance"
@@ -317,11 +357,26 @@ export type ReturnResult = {
   cash_amount?: string;
   reason?: string;
   created_at?: string;
+  /** Refund methods (servers with refund methods); `exchange` = applied to a new sale. */
+  refunds?: RefundRow[];
+  /** The sale this return belongs to. */
+  sale?: { public_id: string; receipt_number: string };
+  /** Exchange this return was part of, with its new sale. */
+  exchange?: {
+    public_id: string;
+    return_value: string;
+    new_total: string;
+    net: string;
+    direction: "pay" | "refund" | "even";
+    created_at: string;
+    sale: { public_id: string; receipt_number: string };
+  } | null;
   lines?: {
     name: string;
-    quantity: string;
-    total: string;
-    tax?: string;
+    /** Decimal strings; exchange documents may send plain numbers. */
+    quantity: string | number;
+    total: string | number;
+    tax?: string | number;
     restocked?: boolean | number;
     /** IMEI / serial numbers returned on this line. */
     serials?: string[];

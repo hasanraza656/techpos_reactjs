@@ -3,15 +3,36 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { Printer } from "lucide-react";
 import { useOperations } from "../hooks/useOperations";
-import { ops, query } from "../lib/operations";
-import type { Page, ReturnResult, SaleDocument } from "../lib/operations";
+import { attemptKey, ops, query } from "../lib/operations";
+import type {
+  Customer,
+  Page,
+  ReturnResult,
+  SaleDocument,
+} from "../lib/operations";
 import type { Module } from "../lib/types";
-import { api, json } from "../lib/api";
-import { scaled, formatted } from "../lib/decimal";
+import { api, ApiError, json } from "../lib/api";
+import {
+  draftsFrom,
+  refundBlocker,
+  refundLabel,
+  splitErrors,
+  wireRefunds,
+} from "../lib/refunds";
+import type { RefundDraft } from "../lib/refunds";
 import { printElement } from "../lib/printing";
 import { ErrorBox, Loading, Modal, PageTitle } from "../components/ui";
 import { OperationLocation } from "../components/OperationLocation";
 import { Receipt, ReturnReceipt } from "../components/Receipt";
+import { ReturnLines } from "../components/ReturnLines";
+import {
+  initialReturnValues,
+  returnPayload,
+  tryReturnPayload,
+} from "../lib/returnLines";
+import { useReturnPreview } from "../hooks/useReturnPreview";
+import { RefundList, RefundRowsEditor } from "../components/RefundMethods";
+import { CustomerLookup } from "../components/CustomerLookup";
 import { useReceiptPaper } from "../hooks/useReceiptBranding";
 import { methodText, useI18n } from "../i18n/core";
 import type { MessageKey } from "../i18n/core";
@@ -211,7 +232,9 @@ export function SalesPage() {
                 ? o.setup.data.shift.public_id
                 : undefined
             }
+            branch={o.branch}
             canReturn={o.permissions.includes("sales.refund")}
+            creditEnabled={!!o.setup.data?.modules.customer_credit}
           />
         )}
       </Modal>
@@ -221,11 +244,16 @@ export function SalesPage() {
 function SaleDetail({
   id,
   shift,
+  branch,
   canReturn,
+  creditEnabled,
 }: {
   id: string;
   shift?: string;
+  branch: string;
   canReturn: boolean;
+  /** Khata credit refunds (customer credit on the plan). */
+  creditEnabled: boolean;
 }) {
   const { t } = useI18n();
   const client = useQueryClient();
@@ -247,11 +275,7 @@ function SaleDetail({
   if (sale.error) return <ErrorBox error={sale.error} />;
   if (!sale.data) return <Loading />;
   const document = sale.data;
-  // Cash and khata credit tenders are refundable; external card/bank tenders are not yet.
-  const cashOnly = document.payments.every(
-    (p) => p.method === "cash" || p.method === "credit",
-  );
-  const onCredit = document.payments.some((p) => p.method === "credit");
+  const allCash = document.payments.every((p) => p.method === "cash");
   return (
     <>
       <ErrorBox error={error} />
@@ -271,21 +295,27 @@ function SaleDetail({
       </button>
       {credit && (
         <div className="alert mt" role="status">
-          {t("sales.creditNoteDone", {
-            number: credit.receipt_number,
-            currency: document.currency,
-            total: credit.total,
-          })}
-          {(credit.credit_amount !== undefined ||
-            credit.cash_amount !== undefined) && (
-            <>
-              <br />
-              {t("sales.creditSplit", {
-                credit: credit.credit_amount ?? "0.00",
-                cash: credit.cash_amount ?? credit.total,
-              })}
-            </>
-          )}
+          <div>
+            {t("sales.creditNoteDone", {
+              number: credit.receipt_number,
+              currency: document.currency,
+              total: credit.total,
+            })}
+            {credit.refunds?.length ? (
+              <RefundList refunds={credit.refunds} currency={document.currency} />
+            ) : (
+              (credit.credit_amount !== undefined ||
+                credit.cash_amount !== undefined) && (
+                <>
+                  <br />
+                  {t("sales.creditSplit", {
+                    credit: credit.credit_amount ?? "0.00",
+                    cash: credit.cash_amount ?? credit.total,
+                  })}
+                </>
+              )
+            )}
+          </div>
         </div>
       )}
       {credit && (
@@ -309,13 +339,14 @@ function SaleDetail({
           </button>
         </>
       )}
+      {!!document.returns?.length && !credit && (
+        <PriorReturns sale={document} />
+      )}
       {canReturn && (
         <section className="mt">
-          <h3>{onCredit ? t("sales.return") : t("sales.cashReturn")}</h3>
+          <h3>{t("sales.return")}</h3>
           <ErrorBox error={modules.error} />
-          {!cashOnly ? (
-            <p className="muted">{t("sales.externalNoRefund")}</p>
-          ) : !modules.data?.find((m) => m.key === "returns")?.enabled ? (
+          {!modules.data?.find((m) => m.key === "returns")?.enabled ? (
             <p className="muted">
               <Trans
                 k="sales.enableReturns"
@@ -333,20 +364,26 @@ function SaleDetail({
             <ReturnForm
               sale={document}
               shift={shift}
-              onCredit={onCredit}
+              branch={branch}
+              creditEnabled={creditEnabled}
               onSaved={async (r) => {
                 setReturning(false);
                 setCredit(r);
                 await Promise.all([
                   client.invalidateQueries({ queryKey: ["sale-document", id] }),
+                  client.invalidateQueries({ queryKey: ["sale-history"] }),
+                  client.invalidateQueries({ queryKey: ["return-preview", id] }),
                   client.invalidateQueries({
                     queryKey: ["operations-bootstrap"],
                   }),
                   client.invalidateQueries({ queryKey: ["report-summary"] }),
+                  client.invalidateQueries({ queryKey: ["overview-today"] }),
                   client.invalidateQueries({ queryKey: ["products"] }),
                   client.invalidateQueries({ queryKey: ["pos-products"] }),
                   client.invalidateQueries({ queryKey: ["customers"] }),
+                  client.invalidateQueries({ queryKey: ["pos-customers"] }),
                   client.invalidateQueries({ queryKey: ["customer-ledger"] }),
+                  client.invalidateQueries({ queryKey: ["serials-available"] }),
                 ]);
               }}
             />
@@ -355,7 +392,7 @@ function SaleDetail({
               className="button secondary full mt"
               onClick={() => setReturning(true)}
             >
-              {onCredit ? t("sales.recordReturn") : t("sales.recordCashReturn")}
+              {allCash ? t("sales.recordCashReturn") : t("sales.recordReturn")}
             </button>
           )}
         </section>
@@ -363,171 +400,192 @@ function SaleDetail({
     </>
   );
 }
+/** Earlier returns of this sale, with how each was refunded and a reprint. */
+function PriorReturns({ sale }: { sale: SaleDocument }) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState("");
+  return (
+    <section className="mt prior-returns">
+      <h3>{t("sales.priorReturns")}</h3>
+      {sale.returns!.map((r) => (
+        <article className="prior-return" key={r.public_id}>
+          <div className="row between">
+            <strong>
+              <bdi>{r.receipt_number}</bdi>
+            </strong>
+            <bdi>
+              {sale.currency} {r.total}
+            </bdi>
+          </div>
+          {r.exchange && <small className="muted">{t("sales.partOfExchange")}</small>}
+          <RefundList refunds={r.refunds} currency={sale.currency} />
+          <button
+            type="button"
+            className="text-button"
+            aria-expanded={open === r.public_id}
+            onClick={() => setOpen(open === r.public_id ? "" : r.public_id)}
+          >
+            {open === r.public_id ? t("sales.hideReturnReceipt") : t("sales.showReturnReceipt")}
+          </button>
+          {open === r.public_id && <ReturnDocument id={r.public_id} sale={sale} />}
+        </article>
+      ))}
+    </section>
+  );
+}
+function ReturnDocument({ id, sale }: { id: string; sale: SaleDocument }) {
+  const { t } = useI18n();
+  const ref = useRef<HTMLDivElement>(null);
+  const paper = useReceiptPaper();
+  const [error, setError] = useState<unknown>();
+  const doc = useQuery({
+    queryKey: ["return-document", id],
+    queryFn: () => ops<ReturnResult>(`returns/${id}`),
+  });
+  if (doc.error) return <ErrorBox error={doc.error} />;
+  if (!doc.data) return <Loading />;
+  return (
+    <>
+      <ErrorBox error={error} />
+      <ReturnReceipt ref={ref} result={doc.data} sale={sale} />
+      <button
+        type="button"
+        className="button secondary full mt"
+        onClick={() => {
+          try {
+            printElement(ref.current, paper);
+          } catch (e) {
+            setError(e);
+          }
+        }}
+      >
+        <Printer size={16} />
+        {t("sales.printReturn")}
+      </button>
+    </>
+  );
+}
 function ReturnForm({
   sale,
   shift,
-  onCredit,
+  branch,
+  creditEnabled,
   onSaved,
 }: {
   sale: SaleDocument;
   shift: string;
-  onCredit: boolean;
+  branch: string;
+  creditEnabled: boolean;
   onSaved: (r: ReturnResult) => void;
 }) {
   const { t } = useI18n();
-  const [key] = useState(crypto.randomUUID());
+  // One idempotency key per unchanged attempt: a retry after a dropped connection replays.
+  const attempt = useRef<{ fingerprint: string; key: string } | null>(null);
   const [reason, setReason] = useState("");
-  const [values, setValues] = useState(() =>
-    sale.lines.map(() => ({
-      quantity: "0.000",
-      restock: true,
-      serials: [] as string[],
-    })),
-  );
-  // IMEI / serial lines: the units still with the customer, picked one by one.
-  const sold = sale.lines.map((l) =>
-    (l.serials ?? []).filter((s) => !(l.returned_serials ?? []).includes(s)),
-  );
-  const serialLine = (i: number) => !!sale.lines[i].serials?.length;
-  const quantityOf = (i: number) =>
-    serialLine(i)
-      ? formatted(BigInt(values[i].serials.length) * 1000n, 3)
-      : values[i].quantity;
+  const [values, setValues] = useState(() => initialReturnValues(sale));
+  // null = the server's suggested refund split (nothing extra is sent).
+  const [draft, setDraft] = useState<RefundDraft[] | null>(null);
+  // Walk-in sale refunded to khata: the customer who gets the store credit.
+  const [khataCustomer, setKhataCustomer] = useState<Customer | null>(null);
+  const [choosing, setChoosing] = useState(false);
   const [localError, setLocalError] = useState<unknown>();
+  const lines = tryReturnPayload(sale, values);
+  const preview = useReturnPreview(sale.public_id, lines);
+  const p = preview.data;
+  const walkIn = !sale.customer?.public_id;
+  const rows = draft ?? draftsFrom(p?.refunds ?? []);
+  const khataRow = rows.some((r) => r.method === "credit");
+  const blocker = draft
+    ? refundBlocker(draft, preview.settled && p ? p.total : null, walkIn && !khataCustomer)
+    : null;
   const save = useMutation({
     mutationFn: async () => {
-      const lines = sale.lines.flatMap((l, i) =>
-        scaled(quantityOf(i), 3) > 0n
-          ? [
-              {
-                product: l.product,
-                quantity: quantityOf(i),
-                restock: values[i].restock,
-                ...(serialLine(i) ? { serials: values[i].serials } : {}),
-              },
-            ]
-          : [],
-      );
+      const chosen = lines ?? returnPayload(sale, values);
+      const body = {
+        shift,
+        reason,
+        lines: chosen,
+        ...(draft ? { refunds: wireRefunds(draft) } : {}),
+        ...(draft && khataRow && walkIn && khataCustomer
+          ? { customer: khataCustomer.public_id }
+          : {}),
+      };
       return ops<ReturnResult>(
         `sales/${sale.public_id}/returns`,
-        json("POST", { idempotency_key: key, shift, reason, lines }),
+        json("POST", { idempotency_key: attemptKey(attempt, body), ...body }),
       );
     },
     onSuccess: onSaved,
   });
+  const errors = splitErrors(save.error ?? localError, "refunds", ["customer"]);
+  const cashOnly = rows.length
+    ? rows.every((r) => r.method === "cash")
+    : sale.payments.every((r) => r.method === "cash");
+  const previewFailed =
+    preview.error && !(preview.error instanceof ApiError && preview.error.status === 422);
+  const creditTarget = walkIn ? (
+    khataCustomer && !choosing ? (
+      <p className="refund-khata">
+        {t("refund.khataTo", { name: khataCustomer.name })}{" "}
+        <button type="button" className="text-button" onClick={() => setChoosing(true)}>
+          {t("refund.changeCustomer")}
+        </button>
+      </p>
+    ) : (
+      <div className="refund-khata-chooser">
+        <small className="muted">{t("refund.chooseKhataCustomer")}</small>
+        <CustomerLookup
+          branch={branch}
+          online
+          showCredit
+          allowWalkIn={false}
+          autoFocus={false}
+          onChoose={(c) => {
+            setKhataCustomer(c);
+            setChoosing(false);
+          }}
+        />
+        {errors.fields.customer && (
+          <small className="field-error" role="alert">
+            {errors.fields.customer}
+          </small>
+        )}
+      </div>
+    )
+  ) : (
+    <p className="refund-khata">
+      {t("refund.khataTo", { name: p?.customer?.name ?? sale.customer?.name ?? "" })}
+      {p?.customer && (
+        <small className="muted">
+          {" "}
+          · {t("refund.khataBalance", { balance: `${sale.currency} ${p.customer.balance}` })}
+        </small>
+      )}
+      {errors.fields.customer && (
+        <small className="field-error" role="alert">
+          {errors.fields.customer}
+        </small>
+      )}
+    </p>
+  );
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
         setLocalError(undefined);
         try {
-          const quantities = values.map((_, i) => scaled(quantityOf(i), 3));
-          if (!quantities.some((q) => q > 0n))
-            throw new Error(t("sales.enterQuantity"));
+          const chosen = returnPayload(sale, values);
+          if (!chosen.length) throw new Error(t("sales.enterQuantity"));
+          if (blocker) throw new Error(t(blocker));
           save.mutate();
         } catch (err) {
           setLocalError(err);
         }
       }}
     >
-      <ErrorBox error={save.error ?? localError} />
-      {sale.lines.map((l, i) => (
-        <div className="tender-row" key={l.product ?? i}>
-          {serialLine(i) ? (
-            <fieldset className="serial-return">
-              <legend>
-                <bdi>{l.name}</bdi> ·{" "}
-                {t("sales.serialsToReturn", { count: values[i].serials.length })}
-              </legend>
-              <small className="muted">{t("sales.serialsHint")}</small>
-              <ul className="serial-list">
-                {(l.serials ?? []).map((serial) => {
-                  const back = !sold[i].includes(serial);
-                  return (
-                    <li key={serial}>
-                      <label className="check-label serial-option">
-                        <input
-                          type="checkbox"
-                          disabled={back}
-                          checked={values[i].serials.includes(serial)}
-                          onChange={(e) =>
-                            setValues((items) =>
-                              items.map((v, j) =>
-                                j !== i
-                                  ? v
-                                  : {
-                                      ...v,
-                                      serials: e.target.checked
-                                        ? [...v.serials, serial]
-                                        : v.serials.filter((x) => x !== serial),
-                                    },
-                              ),
-                            )
-                          }
-                        />
-                        <bdi dir="ltr" className="serial-text">
-                          {serial}
-                        </bdi>
-                        {back && (
-                          <small className="muted">
-                            {t("sales.serialReturned")}
-                          </small>
-                        )}
-                      </label>
-                    </li>
-                  );
-                })}
-              </ul>
-            </fieldset>
-          ) : (
-          <label>
-            {t("sales.returnQuantity", { name: l.name })}
-            <input
-              aria-label={t("sales.returnQuantityFor", { name: l.name })}
-              inputMode="decimal"
-              dir="ltr"
-              required
-              value={values[i].quantity}
-              onChange={(e) =>
-                setValues((items) =>
-                  items.map((v, j) =>
-                    j === i ? { ...v, quantity: e.target.value } : v,
-                  ),
-                )
-              }
-            />
-            <small className="muted">
-              {t("sales.unreturned", {
-                quantity: formatted(
-                  scaled(l.quantity, 3) -
-                    scaled(l.returned_quantity ?? "0", 3),
-                  3,
-                ),
-              })}
-            </small>
-          </label>
-          )}
-          {!!l.stock_tracked && (
-            <label className="check-label">
-              <input
-                type="checkbox"
-                checked={values[i].restock}
-                onChange={(e) =>
-                  setValues((items) =>
-                    items.map((v, j) =>
-                      j === i ? { ...v, restock: e.target.checked } : v,
-                    ),
-                  )
-                }
-              />
-              {t("sales.restock")}
-            </label>
-          )}
-          {serialLine(i) && !values[i].restock && !!values[i].serials.length && (
-            <small className="muted">{t("sales.serialWriteOff")}</small>
-          )}
-        </div>
-      ))}
+      <ErrorBox error={errors.rest} />
+      <ReturnLines sale={sale} values={values} onChange={setValues} />
+      {preview.error && !previewFailed && <ErrorBox error={preview.error} />}
       <label>
         {t("sales.reason")}
         <input
@@ -539,16 +597,39 @@ function ReturnForm({
           onChange={(e) => setReason(e.target.value)}
         />
       </label>
-      <p className="muted">
-        {t("sales.serverCalculates")}{" "}
-        {onCredit ? t("sales.creditRefundNote") : t("sales.cashRefundNote")}
-      </p>
-      <button className="button full mt" disabled={save.isPending}>
+      {p ? (
+        <RefundRowsEditor
+          total={p.total}
+          suggested={p.refunds}
+          draft={draft}
+          onDraft={setDraft}
+          refundable={p.refundable}
+          currency={sale.currency}
+          creditAllowed={creditEnabled}
+          creditTarget={creditTarget}
+          errors={errors}
+          disabled={save.isPending}
+        />
+      ) : previewFailed ? (
+        <p className="muted">{t("refund.previewFailed")}</p>
+      ) : (
+        preview.fetching && <Loading message={t("refund.updating")} />
+      )}
+      {draft && blocker && (
+        <p className="muted refund-blocker" role="status">
+          {t(blocker)}
+        </p>
+      )}
+      <p className="muted">{t("sales.serverCalculates")}</p>
+      <button
+        className="button full mt"
+        disabled={save.isPending || (!!draft && (!!blocker || !preview.settled))}
+      >
         {save.isPending
           ? t("sales.recording")
-          : onCredit
-            ? t("sales.confirmReturn")
-            : t("sales.confirmCashRefund")}
+          : cashOnly
+            ? t("sales.confirmCashRefund")
+            : t("sales.confirmReturn")}
       </button>
     </form>
   );
@@ -572,6 +653,11 @@ type Summary = {
   credit_returns?: string;
   credit_collections?: string;
   credit_collections_cash?: string;
+  /** Refund methods (servers with refund methods); `wallet` only when used. */
+  refunds_by_method?: Record<string, string>;
+  /** Return value moved into exchange sales (not new cash). */
+  exchange_credit?: string;
+  exchanges_count?: number;
   note: string;
 };
 export function ReportsPage() {
@@ -710,6 +796,36 @@ export function ReportsPage() {
                   </strong>
                 </div>
               ))}
+              {r.refunds_by_method &&
+                Object.entries(r.refunds_by_method).map(([method, value]) => (
+                  <div className="detail-row" key={`refund-${method}`}>
+                    <span>
+                      {t("reports.refundsBy", {
+                        method: refundLabel(t, method),
+                      })}
+                    </span>
+                    <strong>
+                      <bdi>{value}</bdi>
+                    </strong>
+                  </div>
+                ))}
+              {r.exchange_credit !== undefined && (
+                <div className="detail-row">
+                  <div>
+                    <span>{t("reports.exchangeCredit")}</span>
+                    <small>{t("reports.exchangeCreditHint")}</small>
+                  </div>
+                  <strong>
+                    <bdi>{r.exchange_credit}</bdi>
+                  </strong>
+                </div>
+              )}
+              {r.exchanges_count !== undefined && (
+                <div className="detail-row">
+                  <span>{t("reports.exchangesCount")}</span>
+                  <strong>{r.exchanges_count}</strong>
+                </div>
+              )}
               <p className="muted mt">{r.note}</p>
             </section>
           </>
