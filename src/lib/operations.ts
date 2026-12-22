@@ -31,6 +31,10 @@ export type OpsSetup = {
     offline_basic: boolean;
     /** Customer credit (khata). Absent on servers that predate the feature. */
     customer_credit?: boolean;
+    /** Supplier directory, payables, payments. Absent on servers that predate the feature. */
+    suppliers?: boolean;
+    /** Purchase orders and goods receipts (needs suppliers + inventory). */
+    purchases?: boolean;
   };
 };
 export type Product = {

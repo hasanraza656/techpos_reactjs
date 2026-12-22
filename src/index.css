@@ -3412,3 +3412,270 @@ tbody tr:hover {
   margin-top: 10px;
   font-size: 13.5px;
 }
+
+/* ───────────── Suppliers & purchasing (kharidari) ───────────── */
+.khata-summary-two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.khata-summary-two .stat-small {
+  overflow-wrap: anywhere;
+}
+.khata-summary-two .stat-contact {
+  font-size: 17px;
+  line-height: 1.35;
+}
+.khata-legend {
+  margin-top: 10px;
+  font-size: 12.5px;
+}
+/* An .sr-only column header must not escape the scroll box and widen the page. */
+.responsive-table:has(.sr-only) {
+  position: relative;
+}
+.table-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  justify-content: flex-end;
+}
+td.num,
+th.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.picker-field {
+  border: 0;
+  padding: 0;
+  margin: 18px 0 0;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+  gap: 0 12px;
+}
+.picker-field > legend {
+  font-size: 14px;
+  font-weight: 600;
+  padding: 0;
+  margin-bottom: 0;
+}
+.picker-field > .alert {
+  grid-column: 1/-1;
+}
+.purchase-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0 12px;
+  margin-bottom: 16px;
+}
+.purchase-filters > label {
+  flex: 1 1 170px;
+  min-width: 0;
+  margin-top: 0;
+}
+.purchase-filters > label.grow {
+  flex: 2 1 220px;
+}
+.purchase-lines {
+  margin-top: 6px;
+}
+.product-picker {
+  position: relative;
+}
+.picker-results {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  max-height: 260px;
+  overflow: auto;
+}
+.picker-results li {
+  padding: 0;
+}
+.picker-results li.muted {
+  padding: 10px 12px;
+  font-size: 14px;
+}
+.picker-results button {
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  background: none;
+  color: var(--text);
+  text-align: left;
+  border-radius: 9px;
+  font-size: 14.5px;
+}
+.picker-results button:hover,
+.picker-results button:focus-visible {
+  background: var(--soft);
+}
+.picker-results button svg {
+  flex-shrink: 0;
+  margin-top: 3px;
+  color: var(--green);
+}
+.picker-results small {
+  display: block;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.lines-table td {
+  vertical-align: top;
+}
+.lines-table .cell-input {
+  width: 110px;
+  min-height: 40px;
+  padding: 8px 10px;
+  margin-top: 0;
+  font-size: 14.5px;
+  text-align: right;
+}
+.lines-table td small {
+  white-space: normal;
+}
+.compact-empty {
+  padding: 18px 0;
+}
+.lines-total {
+  text-align: right;
+  font-weight: 700;
+  margin: 12px 0 0;
+  font-variant-numeric: tabular-nums;
+}
+.lines-total small {
+  font-weight: 500;
+  color: var(--muted);
+}
+.paid-now {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 4px 16px 12px;
+  margin: 18px 0 0;
+  min-width: 0;
+}
+.small-print {
+  font-size: 13px;
+  margin-top: 10px;
+}
+.po-status {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 4px 11px;
+  font-size: 12.5px;
+  font-weight: 650;
+  white-space: nowrap;
+  background: var(--bg);
+  color: var(--muted);
+  border: 1px solid var(--line);
+}
+.po-status-ordered,
+.po-status-partially_received {
+  background: var(--warn-bg);
+  color: var(--warn);
+  border-color: transparent;
+}
+.po-status-received {
+  background: var(--soft);
+  color: var(--green);
+  border-color: transparent;
+}
+.po-status-cancelled {
+  background: var(--danger-bg);
+  color: var(--danger);
+  border-color: transparent;
+}
+.po-header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+.po-header > div:first-child {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.po-header h3 {
+  overflow-wrap: anywhere;
+}
+.po-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 24px;
+  margin: 0;
+  flex: 1 1 360px;
+}
+.po-facts dt {
+  font-size: 12.5px;
+  color: var(--muted);
+  font-weight: 600;
+}
+.po-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.grn-links {
+  list-style: none;
+  padding: 0;
+  margin: 6px 0 0;
+  display: grid;
+  gap: 2px;
+}
+.po-actions {
+  flex-wrap: wrap;
+}
+.button.danger-button {
+  color: var(--danger);
+  border-color: var(--danger-line);
+}
+.button.danger-button:not(.secondary) {
+  background: var(--danger);
+  color: #fff;
+}
+.button.danger-button:hover {
+  background: var(--danger-bg);
+  color: var(--danger);
+  border-color: var(--danger);
+}
+.grn-document h2 {
+  font-size: 18px;
+  margin-bottom: 4px;
+}
+.grn-document .receipt-total {
+  font-size: 18px;
+  font-weight: 700;
+  text-align: right;
+}
+.grn-document .receipt-rule {
+  border-top: 1px dashed var(--line-strong);
+  margin: 12px 0;
+}
+@media (max-width: 600px) {
+  .khata-summary-two {
+    grid-template-columns: 1fr;
+  }
+  .picker-field {
+    grid-template-columns: 1fr;
+  }
+  .po-facts {
+    grid-template-columns: 1fr;
+  }
+  .lines-table .cell-input {
+    width: 88px;
+  }
+  .po-actions > .button {
+    flex: 1 1 100%;
+  }
+}

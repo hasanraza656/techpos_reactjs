@@ -1,4 +1,4 @@
-import { useRef, useState, useSyncExternalStore } from "react";
+import { useRef, useState } from "react";
 import type { Ref } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
@@ -21,73 +21,20 @@ import type {
   OpsSetup,
 } from "../lib/operations";
 import { formatted, scaled } from "../lib/decimal";
+import {
+  addDays,
+  businessToday,
+  entryTime,
+  money,
+  signed,
+  useOnline,
+} from "../lib/ledger";
 import { printElement } from "../lib/printing";
 import { ErrorBox, Loading } from "./ui";
 import { PaymentReceipt } from "./Receipt";
 
 type Business = { name: string; currency: string; timezone: string };
 type Attempt = { fingerprint: string; key: string } | null;
-
-function subscribeOnline(listener: () => void) {
-  window.addEventListener("online", listener);
-  window.addEventListener("offline", listener);
-  return () => {
-    window.removeEventListener("online", listener);
-    window.removeEventListener("offline", listener);
-  };
-}
-function useOnline() {
-  return useSyncExternalStore(subscribeOnline, () => navigator.onLine);
-}
-/** Today's calendar date (YYYY-MM-DD) in the business time zone. */
-function businessToday(timeZone: string) {
-  const parts = new Intl.DateTimeFormat("en", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(new Date());
-  const part = (key: string) => parts.find((p) => p.type === key)?.value;
-  return `${part("year")}-${part("month")}-${part("day")}`;
-}
-function addDays(date: string, days: number) {
-  const d = new Date(`${date}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-}
-function entryTime(value: string, timeZone: string) {
-  const d = new Date(value);
-  return Number.isNaN(d.getTime())
-    ? value
-    : d.toLocaleString(undefined, {
-        timeZone,
-        dateStyle: "medium",
-        timeStyle: "short",
-      });
-}
-/** Canonical 2-dp amount for the wire, or a readable error. */
-function money(value: string, label: string, allowNegative = false) {
-  const text = value.trim();
-  let amount: bigint;
-  try {
-    amount = scaled(text || "x");
-  } catch {
-    throw new Error(`${label}: enter an amount like 1500 or 1500.50.`);
-  }
-  if (!allowNegative && amount < 0n)
-    throw new Error(`${label} cannot be negative.`);
-  if ((amount < 0n ? -amount : amount) >= 10n ** 14n)
-    throw new Error(`${label} is outside the supported range.`);
-  return amount;
-}
-function signed(amount: string) {
-  try {
-    const v = scaled(amount);
-    return v > 0n ? `+${amount}` : v < 0n ? `−${formatted(-v)}` : amount;
-  } catch {
-    return amount;
-  }
-}
 
 export function CustomerKhata({
   customer,

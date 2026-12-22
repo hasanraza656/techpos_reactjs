@@ -43,6 +43,8 @@ export function ModulesContent({ recommended }: { recommended?: string[] }) {
       api(`modules/${m.key}`, json("PUT", { enabled: !m.enabled })),
     onSuccess: () => {
       client.invalidateQueries({ queryKey: ["modules"] });
+      // Module flags in the operations bootstrap drive add-on nav items (suppliers, purchasing).
+      client.invalidateQueries({ queryKey: ["operations-bootstrap"] });
       setConfirm(null);
       notify("Module preference saved.");
     },

@@ -50,6 +50,8 @@ import {
   ReceiptText,
   ChartColumn,
   Lightbulb,
+  Truck,
+  PackagePlus,
 } from "lucide-react";
 const IntelligencePage = lazy(() =>
   import("./pages/Intelligence").then((m) => ({ default: m.IntelligencePage })),
@@ -76,6 +78,12 @@ const InventoryPage = lazy(() =>
 );
 const CustomersPage = lazy(() =>
   import("./pages/Operations").then((m) => ({ default: m.CustomersPage })),
+);
+const SuppliersPage = lazy(() =>
+  import("./pages/Suppliers").then((m) => ({ default: m.SuppliersPage })),
+);
+const PurchasingPage = lazy(() =>
+  import("./pages/Purchasing").then((m) => ({ default: m.PurchasingPage })),
 );
 const SyncPage = lazy(() =>
   import("./pages/Operations").then((m) => ({ default: m.SyncPage })),
@@ -116,7 +124,13 @@ import { api, json, useClient, ApiError } from "./lib/api";
 import { liveQuery } from "dexie";
 import { businessStore, clearBusinessData, deviceId } from "./lib/offline";
 import { assertNoPendingSales } from "./lib/offline";
-import { cachedMe, cachedBusiness } from "./lib/sessionCache";
+import {
+  cachedMe,
+  cachedBusiness,
+  cachedOperations,
+} from "./lib/sessionCache";
+import type { OpsSetup } from "./lib/operations";
+import { SUPPLIER_KEYS } from "./lib/purchasing";
 import type { Business, Me } from "./lib/types";
 import { ErrorBox, Loading, Modal, PageTitle } from "./components/ui";
 const queryClient = new QueryClient({
@@ -136,17 +150,35 @@ export const useWorkspace = () => {
 };
 // `permission` hides pages whose data endpoints require a business-wide
 // permission; branch-scoped operational pages stay visible and self-gate.
+// `module` + `anyOf` hide add-on pages until the operations bootstrap says the module
+// is on and the member holds one of the keys (business-wide or in any branch).
 const nav: {
   to: string;
   name: string;
   icon: typeof LayoutDashboard;
   permission?: string;
+  module?: "suppliers" | "purchases";
+  anyOf?: readonly string[];
 }[] = [
   { to: "/", name: "Overview", icon: LayoutDashboard },
   { to: "/pos", name: "Cashier", icon: ScanBarcode },
   { to: "/catalog", name: "Product catalog", icon: Package },
   { to: "/inventory", name: "Stock movements", icon: ClipboardList },
   { to: "/customers", name: "Customers", icon: Users },
+  {
+    to: "/suppliers",
+    name: "Suppliers",
+    icon: Truck,
+    module: "suppliers",
+    anyOf: SUPPLIER_KEYS,
+  },
+  {
+    to: "/purchasing",
+    name: "Purchasing",
+    icon: PackagePlus,
+    module: "purchases",
+    anyOf: ["purchases.create", "purchases.receive"],
+  },
   { to: "/sales", name: "Sales & cash returns", icon: ReceiptText },
   { to: "/reports", name: "Sales summary", icon: ChartColumn },
   { to: "/intelligence", name: "Built-in intelligence", icon: Lightbulb },
@@ -203,6 +235,12 @@ function Shell() {
     queryFn: () => cachedBusiness(me.data!, tenant),
     networkMode: "always",
     enabled: !!tenant && !!me.data,
+  });
+  const ops = useQuery<OpsSetup>({
+    queryKey: ["operations-bootstrap", tenant],
+    queryFn: () => cachedOperations(me.data!.user.public_id, tenant),
+    networkMode: "always",
+    enabled: !!tenant && !!me.data && !!business.data,
   });
   useEffect(() => {
     if (
@@ -290,6 +328,17 @@ function Shell() {
       setLogoutError(e);
     }
   }
+  // Add-on pages (suppliers/purchasing) show only once the bootstrap confirms the module;
+  // the query is shared with every page that uses useOperations().
+  const setup = ops.data;
+  const moduleVisible = (module: "suppliers" | "purchases", anyOf: readonly string[]) =>
+    !!setup?.modules[module] &&
+    (module !== "purchases" || !!setup.modules.suppliers) &&
+    anyOf.some(
+      (key) =>
+        !!business.data?.permissions.includes(key) ||
+        setup.branches.some((b) => b.permissions.includes(key)),
+    );
   if (me.error instanceof ApiError && me.error.status === 401)
     return <Navigate to="/login" replace />;
   const activeTenants =
@@ -328,9 +377,10 @@ function Shell() {
     return <Navigate to="/onboarding" replace />;
   const visibleNav = nav.filter(
     (n) =>
-      !n.permission ||
-      !business.data ||
-      business.data.permissions.includes(n.permission),
+      (!n.permission ||
+        !business.data ||
+        business.data.permissions.includes(n.permission)) &&
+      (!n.module || moduleVisible(n.module, n.anyOf ?? [])),
   );
   const menu = (
     <>
@@ -784,6 +834,8 @@ export default function App() {
               <Route path="settings" element={<SettingsPage />} />
               <Route path="inventory" element={<InventoryPage />} />
               <Route path="customers" element={<CustomersPage />} />
+              <Route path="suppliers" element={<SuppliersPage />} />
+              <Route path="purchasing" element={<PurchasingPage />} />
               <Route path="sales" element={<SalesPage />} />
               <Route path="reports" element={<ReportsPage />} />
               <Route path="intelligence" element={<IntelligencePage />} />
