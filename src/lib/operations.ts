@@ -116,6 +116,19 @@ export type Product = {
   /** Warranty given with each unit sold (0–120 months; null = none). */
   warranty_months?: number | null;
   warranty_note?: string | null;
+  /**
+   * Variant products: their product group (name and options). Null/absent for ordinary
+   * products and on servers/caches that predate variants.
+   */
+  group?: ProductGroupSummary | null;
+  /** Option values of a variant in the group's option order, e.g. {Colour: "Black"}. */
+  variant_values?: Record<string, string> | null;
+};
+export type VariantOption = { name: string; values: string[] };
+export type ProductGroupSummary = {
+  public_id: string;
+  name: string;
+  options: VariantOption[];
 };
 export type SerialTracking = "none" | "serial" | "imei";
 /** Whether a product needs an IMEI / serial number per unit. */

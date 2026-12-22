@@ -4800,3 +4800,328 @@ th.num {
 .receipt-warranty {
   display: block;
 }
+
+/* ── Product variants: model / colour / storage (2C-2) ── */
+.variant-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.5;
+  background: var(--soft);
+  color: var(--green);
+}
+.cashier-compact .variant-badge {
+  grid-column: 1 / -1;
+  justify-self: start;
+  margin-top: 2px;
+}
+.variant-group-card {
+  border-style: dashed;
+  border-color: var(--line-strong);
+}
+.variant-picker {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+}
+.variant-option {
+  display: grid;
+  gap: 6px;
+}
+.variant-option-name {
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--muted);
+}
+.variant-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.variant-chip {
+  min-height: 36px;
+  padding-block: 4px;
+  padding-inline: 14px;
+  border-radius: 999px;
+  border: 1.5px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.variant-chip:hover {
+  border-color: var(--primary);
+}
+.variant-chip[aria-pressed="true"] {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
+}
+.variant-chip.unavailable:not([aria-pressed="true"]) {
+  opacity: 0.5;
+  border-style: dashed;
+}
+.variant-picker > .text-button {
+  justify-self: start;
+}
+.variant-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: min(48vh, 420px);
+  overflow-y: auto;
+}
+.variant-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  padding-block: 8px;
+  padding-inline: 14px;
+  border: 1.5px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  color: var(--text);
+  text-align: start;
+  cursor: pointer;
+}
+.variant-row:hover,
+.variant-row.active {
+  border-color: var(--primary);
+  background: var(--soft);
+}
+.variant-row:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 1px;
+}
+.variant-row.out {
+  opacity: 0.6;
+}
+.variant-row-main,
+.variant-row-side {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.variant-row-main strong {
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.variant-row-main small {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font: 12px var(--mono);
+}
+.variant-row-main .serial-badge {
+  margin-top: 0;
+  font-family: var(--font-body);
+}
+.variant-row-side {
+  justify-items: end;
+  text-align: end;
+  flex-shrink: 0;
+}
+.variant-row-side .product-price {
+  margin: 0;
+  padding: 0;
+  font-size: 15px;
+}
+.variant-row-side small {
+  font-size: 12px;
+}
+
+/* Catalog: variant groups and the "product with variants" editor */
+.variant-group-variants {
+  display: grid;
+  gap: 4px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.variant-group-variants li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 10px;
+  padding-block: 6px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+}
+.variant-group-variants li > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.variant-group-variants .row {
+  gap: 12px;
+}
+.variant-group-variants .text-button {
+  font-size: 11px;
+}
+.variant-group-row td:first-child .catalog-product {
+  align-items: center;
+}
+.variant-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.variant-toggle svg {
+  transition: transform 0.15s var(--ease);
+}
+.variant-toggle[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+:root[dir="rtl"] .variant-toggle[aria-expanded="false"] svg {
+  transform: scaleX(-1);
+}
+.variant-child-row td:first-child {
+  padding-inline-start: 36px;
+}
+.variant-child-row td {
+  background: var(--surface-2);
+}
+.variant-editor h3 {
+  font-size: 15px;
+  margin: 18px 0 4px;
+}
+.variant-editor fieldset {
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  padding: 12px 14px;
+  margin: 10px 0;
+  min-width: 0;
+}
+.variant-editor legend {
+  padding-inline: 6px;
+  font-weight: 650;
+  font-size: 14px;
+}
+.variant-option-editor {
+  display: grid;
+  gap: 8px;
+  padding-block: 10px;
+  border-bottom: 1px solid var(--line);
+}
+.variant-option-editor:last-of-type {
+  border-bottom: 0;
+}
+.variant-option-head {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+.variant-option-head label {
+  flex: 1;
+  margin: 0;
+}
+.variant-value-entry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.variant-value-entry input {
+  flex: 1 1 180px;
+  min-width: 140px;
+  margin: 0;
+}
+.variant-value-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding-block: 3px;
+  padding-inline: 10px 4px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-2);
+  font-size: 13px;
+  font-weight: 600;
+}
+.variant-value-chip.locked {
+  padding-inline-end: 10px;
+}
+.variant-value-chip.new {
+  border-color: var(--primary);
+  background: var(--soft);
+}
+.variant-value-chip button {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.variant-value-chip button:hover {
+  background: var(--line);
+}
+.variant-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.variant-matrix {
+  overflow-x: auto;
+}
+.variant-matrix table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.variant-matrix th,
+.variant-matrix td {
+  padding: 6px;
+  text-align: start;
+  vertical-align: middle;
+  border-bottom: 1px solid var(--line);
+}
+.variant-matrix td input:not([type="checkbox"]) {
+  margin: 0;
+  min-width: 90px;
+  padding: 6px 8px;
+  font-size: 13px;
+}
+.variant-matrix tr.excluded td {
+  opacity: 0.55;
+}
+.variant-matrix tr.archived td {
+  color: var(--muted);
+}
+.variant-matrix .mono {
+  font-family: var(--mono);
+  font-size: 12px;
+}
+.variant-matrix-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin: 6px 0;
+}
+.variant-note {
+  padding: 10px 12px;
+  border-radius: var(--r-sm);
+  background: var(--soft);
+  color: var(--green);
+  font-size: 13px;
+}
+.variant-error-line {
+  display: block;
+}

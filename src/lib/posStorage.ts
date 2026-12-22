@@ -93,6 +93,33 @@ export async function cachedProducts(
     db.close();
   }
 }
+/** Active variants of one product group from the offline catalog (cashier variant picker). */
+export async function cachedGroupVariants(
+  tenant: string,
+  user: string,
+  branch: string,
+  warehouse: string,
+  group: string,
+): Promise<Product[]> {
+  const db = businessStore(tenant, user);
+  try {
+    const location = (await db.metadata.get("catalog-location"))?.value as
+      { branch: string; warehouse: string } | undefined;
+    if (
+      !location ||
+      location.branch !== branch ||
+      location.warehouse !== warehouse
+    )
+      throw new Error(
+        "Cache this branch and stockroom online before using it offline.",
+      );
+    return db.products
+      .filter((p) => p.active && p.group?.public_id === group)
+      .toArray();
+  } finally {
+    db.close();
+  }
+}
 export async function persistSale(
   tenant: string,
   user: string,

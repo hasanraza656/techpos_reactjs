@@ -67,6 +67,10 @@ import { ExpiryBadge } from "../components/ExpiryBadge";
 import { useExpiryAlerts } from "../hooks/useExpiryAlerts";
 import { findScaleProduct } from "../lib/scaleScan";
 import { CartLineSerials, SerialPicker } from "../components/SerialPicker";
+import { VariantPicker, VariantsBadge } from "../components/VariantPicker";
+import type { VariantChoice } from "../components/VariantPicker";
+import { gridEntries, priceRange } from "../lib/variants";
+import type { GridEntry } from "../lib/variants";
 import {
   businessDate,
   findAvailableSerial,
@@ -125,6 +129,10 @@ export function CashierPage() {
   const [cacheProgress, setCacheProgress] = useState("");
   // Serialized product whose "Select serial / IMEI" dialog is open.
   const [serialFor, setSerialFor] = useState<Product | null>(null);
+  // Product group whose "Choose a variant" dialog is open (model / colour / storage).
+  const [variantChoice, setVariantChoice] = useState<VariantChoice | null>(
+    null,
+  );
   const scanner = useRef<HTMLInputElement>(null);
   const receiptRef = useRef<HTMLDivElement>(null);
   const guideRef = useRef<HTMLDivElement>(null);
@@ -528,6 +536,20 @@ export function CashierPage() {
       )
         add(products.data[0], "1.000", false);
       else if (
+        // Every visible result is a variant of one product group (e.g. "galaxy a15"
+        // + Enter): choose the variant instead of failing.
+        debounced === code &&
+        !products.isPlaceholderData &&
+        products.data?.length &&
+        products.data.every(
+          (p) => p.group && p.group.public_id === products.data![0].group?.public_id,
+        )
+      )
+        setVariantChoice({
+          group: products.data[0].group!,
+          seed: products.data,
+        });
+      else if (
         online &&
         !imeiLike &&
         code.length >= 3 &&
@@ -896,7 +918,7 @@ export function CashierPage() {
   useShortcuts(
     shortcuts,
     actions,
-    !!dialog || !!receipt || busy || !!serialFor,
+    !!dialog || !!receipt || busy || !!serialFor || !!variantChoice,
   );
   useEffect(() => {
     if (!receipt) return;
@@ -926,6 +948,12 @@ export function CashierPage() {
           ? favoriteIds.includes(p.public_id)
           : recent.includes(p.public_id))),
   );
+  // "All products": one card per product group (variants), except a search that found a
+  // single variant (SKU / name) shows that variant. Favorites and recent list exact variants.
+  const entries: GridEntry[] =
+    tab === "all"
+      ? gridEntries(displayed, { collapseSingle: !debounced.trim() })
+      : displayed.map((product) => ({ kind: "product", product }));
   if (o.setup.error) return <ErrorBox error={o.setup.error} />;
   if (checkoutLease.status === "checking")
     return <Loading message={t("pos.preparing")} />;
@@ -1367,7 +1395,59 @@ export function CashierPage() {
             </div>
           ) : (
             <div className="pos-product-grid">
-              {displayed.map((p) => (
+              {entries.map((entry) => {
+                if (entry.kind === "group") {
+                  const { group, variants } = entry;
+                  const range = priceRange(variants, customer?.price_tier);
+                  const photo = variants.find((v) => v.image)?.image ?? null;
+                  return (
+                    <article
+                      className="pos-product-card variant-group-card"
+                      key={`group:${group.public_id}`}
+                    >
+                      <button
+                        className="product-add"
+                        aria-haspopup="dialog"
+                        aria-label={t("variants.groupCardLabel", {
+                          name: group.name,
+                          count: variants.length,
+                        })}
+                        onClick={() => {
+                          setError(undefined);
+                          setVariantChoice({ group, seed: variants });
+                        }}
+                      >
+                        <ProductImage
+                          image={photo}
+                          name={group.name}
+                          className="cashier-product-photo"
+                        />
+                        <strong>
+                          <bdi>{group.name}</bdi>
+                        </strong>
+                        <small>
+                          <bdi>
+                            {group.options.map((o) => o.name).join(" · ")}
+                          </bdi>
+                        </small>
+                        <span className="product-price">
+                          <bdi>
+                            {range && range.min !== range.max
+                              ? t("variants.priceRange", {
+                                  currency: o.business.tenant.currency,
+                                  min: range.min,
+                                  max: range.max,
+                                })
+                              : `${o.business.tenant.currency} ${range?.min ?? ""}`}
+                          </bdi>
+                        </span>
+                        <VariantsBadge count={variants.length} />
+                      </button>
+                    </article>
+                  );
+                }
+                const p = entry.product;
+                return (
                 <article className="pos-product-card" key={p.public_id}>
                   <button className="product-add" onClick={() => add(p)}>
                     <ProductImage
@@ -1425,7 +1505,8 @@ export function CashierPage() {
                     <Star size={16} />
                   </button>
                 </article>
-              ))}
+                );
+              })}
             </div>
           )}
           <footer className="pos-catalog-footer">
@@ -1487,6 +1568,26 @@ export function CashierPage() {
       >
         {cartView}
       </Modal>
+      <VariantPicker
+        choice={variantChoice}
+        tenant={tenant}
+        user={user}
+        branch={o.branch}
+        warehouse={o.warehouse}
+        online={online}
+        tier={customer?.price_tier}
+        currency={o.business.tenant.currency}
+        onPick={(p) => {
+          // The chosen variant is an ordinary product: serialized ones open the serial
+          // picker next, everything else goes straight into the cart.
+          setVariantChoice(null);
+          add(p, "1.000", false);
+        }}
+        onClose={() => {
+          setVariantChoice(null);
+          focusSearch();
+        }}
+      />
       <SerialPicker
         product={serialFor}
         warehouse={o.warehouse}

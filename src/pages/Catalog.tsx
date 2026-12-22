@@ -9,13 +9,20 @@ import {
   ClipboardList,
   LayoutGrid,
   List,
+  ChevronRight,
+  Layers,
 } from "lucide-react";
 import { useOperations } from "../hooks/useOperations";
 import { useWorkspace } from "../App";
 import { isSerialized, ops, query } from "../lib/operations";
-import type { Product, Page, SerialTracking } from "../lib/operations";
+import type {
+  Product,
+  Page,
+  ProductGroupSummary,
+  SerialTracking,
+} from "../lib/operations";
 import { api, errorText, json, useClient } from "../lib/api";
-import { scaled } from "../lib/decimal";
+import { formatted, scaled } from "../lib/decimal";
 import { ErrorBox, Loading, Modal, PageTitle } from "../components/ui";
 import { OperationLocation } from "../components/OperationLocation";
 import { ProductImage } from "../components/ProductImage";
@@ -24,6 +31,12 @@ import { CatalogTransfer } from "../components/CatalogTransfer";
 import { useI18n } from "../i18n/core";
 import { SerialChooser, SerialEntry } from "../components/SerialInput";
 import { serialEntryError } from "../lib/serials";
+import { VariantsBadge } from "../components/VariantPicker";
+import {
+  CreateVariantGroup,
+  ManageVariantGroup,
+} from "../components/VariantGroupEditor";
+import { gridEntries, priceRange, variantLabel } from "../lib/variants";
 type ProductForm = {
   name: string;
   sku: string;
@@ -94,6 +107,24 @@ export function CatalogPage() {
   const [adjusting, setAdjusting] = useState<Product | null>(null);
   const [categoryOpen, setCategoryOpen] = useState(false);
   const [categoryName, setCategoryName] = useState("");
+  // Products with variants: the create dialog, the group being managed, open groups.
+  const [creatingGroup, setCreatingGroup] = useState(false);
+  const [managing, setManaging] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState<string[]>([]);
+  // A search lists its matching variants open; otherwise groups start collapsed.
+  const isOpen = (group: string) =>
+    !!searchTerm.trim() || expanded.includes(group);
+  const toggle = (group: string) =>
+    setExpanded((list) =>
+      isOpen(group)
+        ? list.filter((g) => g !== group)
+        : [...list, group],
+    );
+  const refreshProducts = () => {
+    client.invalidateQueries({ queryKey: ["products"] });
+    client.invalidateQueries({ queryKey: ["pos-products"] });
+    client.invalidateQueries({ queryKey: ["setup-checklist"] });
+  };
   const list = useQuery({
     queryKey: [
       "products",
@@ -127,6 +158,78 @@ export function CatalogPage() {
       notify("Category created.");
     },
   });
+  // Variants of one product group on this page are listed together (collapsible).
+  const entries = gridEntries(list.data?.data ?? []);
+  /** Stock of a group's listed variants (all variants share the unit in practice). */
+  const groupStock = (variants: Product[]) => {
+    const tracked = variants.filter((v) => v.track_stock);
+    if (!tracked.length) return "Service";
+    const total = tracked.reduce(
+      (sum, v) => sum + scaled(v.stock_quantity, 3),
+      0n,
+    );
+    return t("variants.stockTotal", {
+      quantity: `${formatted(total, 3).replace(/\.000$/, "")} ${tracked[0].unit}`,
+    });
+  };
+  const productRow = (p: Product, child: boolean) => (
+    <tr key={p.public_id} className={child ? "variant-child-row" : undefined}>
+      <td>
+        <div className="catalog-product">
+          <ProductImage image={p.image} name={p.name} />
+          <div>
+            <strong>
+              {child && p.group
+                ? variantLabel(p.variant_values, p.group.options) || p.name
+                : p.name}
+            </strong>
+            <small className="table-subtext">
+              {p.category_name ?? p.type} · {p.unit}
+            </small>
+          </div>
+        </div>
+      </td>
+      <td>
+        {p.sku}
+        <small className="table-subtext">
+          {p.barcodes.map((b) => b.barcode).join(", ") || "No barcode"}
+        </small>
+      </td>
+      <td>
+        {o.business.tenant.currency} {p.selling_price}
+        <small className="table-subtext">
+          {p.tax_rate}% {p.tax_inclusive ? "included" : "exclusive"}
+        </small>
+      </td>
+      <td>
+        {p.track_stock ? p.stock_quantity : "Service"}
+        {!p.active && (
+          <small className="table-subtext">{t("variants.archived")}</small>
+        )}
+        {p.track_stock &&
+          scaled(p.stock_quantity, 3) <= scaled(p.reorder_level, 3) && (
+            <small className="table-subtext danger-text">Low stock</small>
+          )}
+      </td>
+      <td>
+        <div className="row">
+          {o.business.permissions.includes("products.edit") && (
+            <button
+              className="text-button"
+              onClick={() => setEditing(p.public_id)}
+            >
+              Edit
+            </button>
+          )}
+          {p.track_stock && o.permissions.includes("inventory.adjust") && (
+            <button className="text-button" onClick={() => setAdjusting(p)}>
+              Record stock
+            </button>
+          )}
+        </div>
+      </td>
+    </tr>
+  );
   if (o.setup.isPending) return <Loading />;
   if (o.setup.error) return <ErrorBox error={o.setup.error} />;
   if (!o.setup.data || !o.setup.data.branches.length)
@@ -153,10 +256,19 @@ export function CatalogPage() {
                 </button>
                 {/* New products need an actual cost, which the server only accepts with products.view_cost. */}
                 {o.business.permissions.includes("products.view_cost") && (
-                  <button className="button" onClick={() => setEditing(null)}>
-                    <Plus size={17} />
-                    Add product
-                  </button>
+                  <>
+                    <button
+                      className="button secondary"
+                      onClick={() => setCreatingGroup(true)}
+                    >
+                      <Layers size={17} />
+                      {t("variants.newGroup")}
+                    </button>
+                    <button className="button" onClick={() => setEditing(null)}>
+                      <Plus size={17} />
+                      Add product
+                    </button>
+                  </>
                 )}
               </>
             )}
@@ -250,7 +362,128 @@ export function CatalogPage() {
             </div>
             {view === "grid" ? (
               <div className="catalog-grid">
-                {list.data.data.map((p) => {
+                {entries.map((entry) => {
+                  if (entry.kind === "group") {
+                    const { group, variants } = entry;
+                    const open = isOpen(group.public_id);
+                    const range = priceRange(variants);
+                    return (
+                      <article
+                        key={`group:${group.public_id}`}
+                        className="catalog-card variant-group-card"
+                      >
+                        <div className="catalog-card-photo">
+                          <ProductImage
+                            image={variants.find((v) => v.image)?.image ?? null}
+                            name={group.name}
+                          />
+                          <span className="catalog-stock-label">
+                            {t("variants.badge")}
+                          </span>
+                        </div>
+                        <div className="catalog-card-body">
+                          <p className="eyebrow">
+                            {variants[0].category_name ?? variants[0].type}
+                          </p>
+                          <h3>{group.name}</h3>
+                          <span className="catalog-sku">
+                            {group.options.map((x) => x.name).join(" · ")}
+                          </span>
+                          <VariantsBadge count={variants.length} />
+                          <div className="row between">
+                            <strong className="catalog-card-price">
+                              {range &&
+                                (range.min === range.max
+                                  ? `${o.business.tenant.currency} ${range.min}`
+                                  : t("variants.priceRange", {
+                                      currency: o.business.tenant.currency,
+                                      min: range.min,
+                                      max: range.max,
+                                    }))}
+                            </strong>
+                            <span className="muted">
+                              {groupStock(variants)}
+                            </span>
+                          </div>
+                          {open && (
+                            <ul className="variant-group-variants">
+                              {variants.map((p) => (
+                                <li key={p.public_id}>
+                                  <span>
+                                    <bdi>
+                                      {variantLabel(
+                                        p.variant_values,
+                                        group.options,
+                                      ) || p.name}
+                                    </bdi>
+                                    <small className="table-subtext">
+                                      {p.sku} · {o.business.tenant.currency}{" "}
+                                      {p.selling_price}
+                                      {p.track_stock
+                                        ? ` · ${p.stock_quantity.replace(/\.000$/, "")} ${p.unit}`
+                                        : ""}
+                                      {!p.active
+                                        ? ` · ${t("variants.archived")}`
+                                        : ""}
+                                    </small>
+                                  </span>
+                                  <span className="row">
+                                    {o.business.permissions.includes(
+                                      "products.edit",
+                                    ) && (
+                                      <button
+                                        className="text-button"
+                                        onClick={() => setEditing(p.public_id)}
+                                      >
+                                        Edit
+                                      </button>
+                                    )}
+                                    {p.track_stock &&
+                                      o.permissions.includes(
+                                        "inventory.adjust",
+                                      ) && (
+                                        <button
+                                          className="text-button"
+                                          onClick={() => setAdjusting(p)}
+                                        >
+                                          Record stock
+                                        </button>
+                                      )}
+                                  </span>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                          <div className="catalog-card-actions">
+                            <button
+                              type="button"
+                              className="text-button variant-toggle"
+                              aria-expanded={open}
+                              onClick={() => toggle(group.public_id)}
+                            >
+                              <ChevronRight size={14} />
+                              {open
+                                ? t("variants.hideVariants")
+                                : t("variants.showVariants", {
+                                    count: variants.length,
+                                  })}
+                            </button>
+                            {o.business.permissions.includes(
+                              "products.edit",
+                            ) && (
+                              <button
+                                className="text-button"
+                                onClick={() => setManaging(group.public_id)}
+                              >
+                                {t("variants.manage")}
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </article>
+                    );
+                  }
+                  const p = entry.product;
                   const low =
                     p.track_stock &&
                     scaled(p.stock_quantity, 3) <= scaled(p.reorder_level, 3);
@@ -332,68 +565,81 @@ export function CatalogPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {list.data.data.map((p) => (
-                      <tr key={p.public_id}>
-                        <td>
-                          <div className="catalog-product">
-                            <ProductImage image={p.image} name={p.name} />
-                            <div>
-                              <strong>{p.name}</strong>
-                              <small className="table-subtext">
-                                {p.category_name ?? p.type} · {p.unit}
-                              </small>
-                            </div>
-                          </div>
-                        </td>
-                        <td>
-                          {p.sku}
-                          <small className="table-subtext">
-                            {p.barcodes.map((b) => b.barcode).join(", ") ||
-                              "No barcode"}
-                          </small>
-                        </td>
-                        <td>
-                          {o.business.tenant.currency} {p.selling_price}
-                          <small className="table-subtext">
-                            {p.tax_rate}%{" "}
-                            {p.tax_inclusive ? "included" : "exclusive"}
-                          </small>
-                        </td>
-                        <td>
-                          {p.track_stock ? p.stock_quantity : "Service"}
-                          {p.track_stock &&
-                            scaled(p.stock_quantity, 3) <=
-                              scaled(p.reorder_level, 3) && (
-                              <small className="table-subtext danger-text">
-                                Low stock
-                              </small>
-                            )}
-                        </td>
-                        <td>
-                          <div className="row">
-                            {o.business.permissions.includes(
-                              "products.edit",
-                            ) && (
+                    {entries.flatMap((entry) => {
+                      if (entry.kind === "group") {
+                        const { group, variants } = entry;
+                        const open = isOpen(group.public_id);
+                        const range = priceRange(variants);
+                        return [
+                          <tr
+                            key={`group:${group.public_id}`}
+                            className="variant-group-row"
+                          >
+                            <td>
+                              <div className="catalog-product">
+                                <ProductImage
+                                  image={
+                                    variants.find((v) => v.image)?.image ?? null
+                                  }
+                                  name={group.name}
+                                />
+                                <div>
+                                  <strong>{group.name}</strong>
+                                  <small className="table-subtext">
+                                    {group.options
+                                      .map((x) => x.name)
+                                      .join(" · ")}
+                                  </small>
+                                  <VariantsBadge count={variants.length} />
+                                </div>
+                              </div>
+                            </td>
+                            <td>
                               <button
-                                className="text-button"
-                                onClick={() => setEditing(p.public_id)}
+                                type="button"
+                                className="text-button variant-toggle"
+                                aria-expanded={open}
+                                onClick={() => toggle(group.public_id)}
                               >
-                                Edit
+                                <ChevronRight size={15} />
+                                {open
+                                  ? t("variants.hideVariants")
+                                  : t("variants.showVariants", {
+                                      count: variants.length,
+                                    })}
                               </button>
-                            )}
-                            {p.track_stock &&
-                              o.permissions.includes("inventory.adjust") && (
+                            </td>
+                            <td>
+                              {range &&
+                                (range.min === range.max
+                                  ? `${o.business.tenant.currency} ${range.min}`
+                                  : t("variants.priceRange", {
+                                      currency: o.business.tenant.currency,
+                                      min: range.min,
+                                      max: range.max,
+                                    }))}
+                            </td>
+                            <td>{groupStock(variants)}</td>
+                            <td>
+                              {o.business.permissions.includes(
+                                "products.edit",
+                              ) && (
                                 <button
                                   className="text-button"
-                                  onClick={() => setAdjusting(p)}
+                                  onClick={() => setManaging(group.public_id)}
                                 >
-                                  Record stock
+                                  {t("variants.manage")}
                                 </button>
                               )}
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
+                            </td>
+                          </tr>,
+                          ...(open
+                            ? variants.map((p) => productRow(p, true))
+                            : []),
+                        ];
+                      }
+                      return [productRow(entry.product, false)];
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -435,10 +681,60 @@ export function CatalogPage() {
             id={editing}
             onSaved={() => {
               setEditing(undefined);
-              client.invalidateQueries({ queryKey: ["products"] });
-              client.invalidateQueries({ queryKey: ["pos-products"] });
-              client.invalidateQueries({ queryKey: ["setup-checklist"] });
+              refreshProducts();
+              client.invalidateQueries({ queryKey: ["product-group"] });
               notify("Product saved.");
+            }}
+          />
+        )}
+      </Modal>
+      <Modal
+        open={creatingGroup}
+        onOpenChange={setCreatingGroup}
+        wide
+        title={t("variants.createTitle")}
+        description={t("variants.createDesc")}
+      >
+        {creatingGroup && (
+          <CreateVariantGroup
+            tenant={o.business.tenant.public_id}
+            canCost={o.business.permissions.includes("products.view_cost")}
+            canTax={o.business.permissions.includes("settings.tax")}
+            onSaved={(group) => {
+              setCreatingGroup(false);
+              setExpanded((list) => [...list, group.public_id]);
+              refreshProducts();
+              notify(t("variants.saved"));
+            }}
+          />
+        )}
+      </Modal>
+      <Modal
+        open={!!managing}
+        onOpenChange={(v) => {
+          if (!v) setManaging(null);
+        }}
+        wide
+        title={t("variants.manageTitle")}
+        description={t("variants.manageDesc")}
+      >
+        {managing && (
+          <ManageVariantGroup
+            key={managing}
+            id={managing}
+            warehouse={o.warehouse}
+            currency={o.business.tenant.currency}
+            canCreate={o.business.permissions.includes("products.create")}
+            canCost={o.business.permissions.includes("products.view_cost")}
+            onSaved={() => {
+              setManaging(null);
+              refreshProducts();
+              client.invalidateQueries({ queryKey: ["product-group"] });
+              notify(t("variants.updated"));
+            }}
+            onEditProduct={(id) => {
+              setManaging(null);
+              setEditing(id);
             }}
           />
         )}
@@ -555,6 +851,9 @@ function ProductEditor({
           warranty_note?: string | null;
           image: import("../components/ProductImage").MediaImage | null;
           barcodes: { barcode: string; quantity: string }[];
+          /** Variant products: their group; options change only through the group. */
+          group?: ProductGroupSummary | null;
+          variant_values?: Record<string, string> | null;
           price_history: {
             old_price: string | null;
             new_price: string;
@@ -586,7 +885,15 @@ function ProductEditor({
   });
   const save = useMutation({
     mutationFn: async (v: ProductForm) => {
-      const { barcodes_text, plu, ...rest } = v;
+      // A variant's group / option values are echoed by the detail read; they change only
+      // through the product group, so they are never sent back.
+      const {
+        barcodes_text,
+        plu,
+        group: _group,
+        variant_values: _values,
+        ...rest
+      } = v as ProductForm & { group?: unknown; variant_values?: unknown };
       const pluText = plu.trim();
       const monthsText = v.warranty_months.trim();
       if (
@@ -717,10 +1024,26 @@ function ProductEditor({
           A product editor can add a photo after you create this product.
         </p>
       )}
+      {detail.data?.group && (
+        <p className="variant-note">
+          {t("variants.variantOf", {
+            name: detail.data.group.name,
+            values: variantLabel(
+              detail.data.variant_values,
+              detail.data.group.options,
+            ),
+          })}
+        </p>
+      )}
       <div className="form-grid">
         <label>
           Product name
-          <input required maxLength={180} {...form.register("name")} />
+          <input
+            required
+            maxLength={180}
+            readOnly={!!detail.data?.group}
+            {...form.register("name")}
+          />
         </label>
         <label>
           SKU

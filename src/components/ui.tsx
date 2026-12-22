@@ -49,6 +49,8 @@ export function Modal({
   description,
   children,
   wide = false,
+  onCloseAutoFocus,
+  onOpenAutoFocus,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
@@ -57,13 +59,21 @@ export function Modal({
   title: string;
   description: string;
   children: ReactNode;
+  /** Override where focus goes on close (default: back to what was focused before). */
+  onCloseAutoFocus?: (event: Event) => void;
+  /** Override where focus goes on open (default: the first focusable element). */
+  onOpenAutoFocus?: (event: Event) => void;
 }) {
   const { t } = useI18n();
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay className="dialog-overlay" />
-        <Dialog.Content className={wide ? "dialog dialog-wide" : "dialog"}>
+        <Dialog.Content
+          className={wide ? "dialog dialog-wide" : "dialog"}
+          onCloseAutoFocus={onCloseAutoFocus}
+          onOpenAutoFocus={onOpenAutoFocus}
+        >
           <Dialog.Title>{title}</Dialog.Title>
           <Dialog.Description className="muted">
             {description}
